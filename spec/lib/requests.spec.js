@@ -209,7 +209,7 @@ describe('remote', () => {
       })
   })
 
-  it('provides resolved fragment data to beforeSave in remote', async () => {
+  it('passes the normalized page and fragments to beforeSave in remote', async () => {
     const store = buildStore({
       superglue: {
         currentPageKey: '/bar',
@@ -246,22 +246,27 @@ describe('remote', () => {
       },
     })
 
-    let capturedPrevPage = null
+    let captured = null
     await store.dispatch(
       remote('/bar', {
         pageKey: '/bar',
-        beforeSave: (prevPage, receivedPage) => {
-          capturedPrevPage = JSON.parse(JSON.stringify(prevPage))
-          return receivedPage
+        beforeSave: (prevPage, nextPage, { prevFragments }) => {
+          captured = {
+            header: prevPage.data.header,
+            title: prevFragments.get(prevPage.data.header).title,
+          }
+          return nextPage
         },
       })
     )
 
-    expect(capturedPrevPage.data.header.title).toEqual('Original Title')
-    expect(capturedPrevPage.data.header.__id).toBeUndefined()
+    expect(captured).toEqual({
+      header: { __id: 'header_frag' },
+      title: 'Original Title',
+    })
   })
 
-  it('provides resolved fragment data to beforeSave in visit', async () => {
+  it('passes the normalized page and fragments to beforeSave in visit', async () => {
     const store = buildStore({
       superglue: {
         currentPageKey: '/bar',
@@ -299,18 +304,23 @@ describe('remote', () => {
       },
     })
 
-    let capturedPrevPage = null
+    let captured = null
     await store.dispatch(
       visit('/bar', {
-        beforeSave: (prevPage, receivedPage) => {
-          capturedPrevPage = JSON.parse(JSON.stringify(prevPage))
-          return receivedPage
+        beforeSave: (prevPage, nextPage, { prevFragments }) => {
+          captured = {
+            header: prevPage.data.header,
+            title: prevFragments.get(prevPage.data.header).title,
+          }
+          return nextPage
         },
       })
     )
 
-    expect(capturedPrevPage.data.header.title).toEqual('Original Title')
-    expect(capturedPrevPage.data.header.__id).toBeUndefined()
+    expect(captured).toEqual({
+      header: { __id: 'header_frag' },
+      title: 'Original Title',
+    })
   })
 
   it('defaults to the response url as the pageKey on GET requests', () => {

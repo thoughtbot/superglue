@@ -1,10 +1,4 @@
-import {
-  urlToPageKey,
-  getIn,
-  setIn,
-  propsAtParam,
-  dangerouslyEachIn,
-} from '../utils'
+import { urlToPageKey, getIn, setIn, propsAtParam } from '../utils'
 import {
   saveResponse,
   GRAFTING_ERROR,
@@ -21,8 +15,15 @@ import {
   PageResponse,
   Page,
   BeforeSave,
+  BeforeSavePage,
+  BeforeSaveTarget,
   AllFragments,
+  Dispatch,
+  FragmentReader,
+  FragmentRefOrId,
+  FragmentStore,
   GraftResponse,
+  RootState,
   SaveResponse,
 } from '../types'
 import { handleStreamResponse } from './stream'
@@ -70,14 +71,6 @@ function fetchDeferments(
 
     return Promise.all(fetches)
   }
-}
-
-function isFragmentRef(node: unknown): node is { __id: string } {
-  return (
-    !!node &&
-    typeof node === 'object' &&
-    typeof (node as { __id?: unknown }).__id === 'string'
-  )
 }
 
 /**
@@ -136,16 +129,308 @@ function graftNode<T extends JSONMappable>(
   return setIn(target, path, receivedNode)
 }
 
+function isFragmentRef(node: unknown): node is { __id: string } {
+  return (
+    !!node &&
+    typeof node === 'object' &&
+    typeof (node as { __id?: unknown }).__id === 'string'
+  )
+}
+
+/**
+ * Replaces each fragment in the response with a `{ __id }` ref, moving its
+ * data into `staged`. Inner fragments are visited first, so an outer
+ * fragment's data holds refs to its inner fragments.
+ */
+function normalizeResponse<T extends SaveResponse | GraftResponse>(
+  response: T,
+  staged: Map<string, JSONMappable>
+): T {
+  let normalized = response
+
+  response.fragments
+    .slice()
+    .reverse()
+    .forEach(({ id, path }) => {
+      const node = getIn(normalized, path) as JSONMappable | undefined
+
+      if (node && !(typeof node === 'object' && '__id' in node)) {
+        staged.set(id, node)
+        normalized = setIn(normalized, path, { __id: id })
+      }
+    })
+
+  return normalized
+}
+
+type PreparedSave = {
+  /** The page to save, or undefined for a fragment graft without a stored page */
+  nextPage: SaveResponse | Page | undefined
+  staged: Map<string, JSONMappable>
+  receivedIds: Set<string>
+  /** Fragments edited in place by a graft into a fragment */
+  graftedIds: Set<string>
+  target?: BeforeSaveTarget
+}
+
+function prepareSave(
+  pageKey: string,
+  response: SaveResponse | GraftResponse,
+  state: RootState
+): PreparedSave {
+  const staged = new Map<string, JSONMappable>()
+  const graftedIds = new Set<string>()
+  const storedPage = state.pages[pageKey]
+
+  let normalized = response
+  if (normalized.action === 'savePage' && storedPage) {
+    normalized = addPlaceholdersToDeferredNodes(
+      storedPage,
+      state.fragments,
+      normalized
+    )
+  }
+  normalized = normalizeResponse(normalized, staged)
+  const receivedIds = new Set(staged.keys())
+
+  if (normalized.action !== 'graft') {
+    return { nextPage: normalized, staged, receivedIds, graftedIds }
+  }
+
+  const { data: receivedNode, path, fragmentContext } = normalized
+
+  if (typeof fragmentContext === 'string') {
+    const currentFragment = staged.has(fragmentContext)
+      ? staged.get(fragmentContext)
+      : state.fragments[fragmentContext]
+
+    if (!currentFragment) {
+      throw new Error(
+        `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
+      )
+    }
+
+    staged.set(fragmentContext, graftNode(currentFragment, receivedNode, path))
+    if (!receivedIds.has(fragmentContext)) {
+      graftedIds.add(fragmentContext)
+    }
+
+    return {
+      nextPage: storedPage,
+      staged,
+      receivedIds,
+      graftedIds,
+      target: { kind: 'fragment', id: fragmentContext, path },
+    }
+  }
+
+  if (!storedPage) {
+    throw new Error(
+      `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
+    )
+  }
+
+  return {
+    nextPage: graftNode(storedPage, receivedNode, path),
+    staged,
+    receivedIds,
+    graftedIds,
+    target: { kind: 'page', path },
+  }
+}
+
+const isDev = process.env.NODE_ENV !== 'production'
+
+function idOf(refOrId: FragmentRefOrId): string {
+  return typeof refOrId === 'string' ? refOrId : refOrId.__id
+}
+
+function createFragmentReader(storeFragments: AllFragments): FragmentReader {
+  return {
+    get: (refOrId: FragmentRefOrId) => storeFragments[idOf(refOrId)],
+    has: (refOrId: FragmentRefOrId) => idOf(refOrId) in storeFragments,
+  } as FragmentReader
+}
+
+function createFragmentStore(
+  storeFragments: AllFragments,
+  staged: Map<string, JSONMappable>
+): { fragments: FragmentStore; close: () => void } {
+  let closed = false
+
+  const fragments = {
+    get(refOrId: FragmentRefOrId) {
+      const id = idOf(refOrId)
+      return staged.has(id) ? staged.get(id) : storeFragments[id]
+    },
+    has(refOrId: FragmentRefOrId) {
+      const id = idOf(refOrId)
+      return staged.has(id) || id in storeFragments
+    },
+    set(refOrId: FragmentRefOrId, data: JSONMappable) {
+      if (closed) {
+        throw new Error(
+          'Superglue: fragments.set was called after beforeSave returned. Set fragments inside beforeSave.'
+        )
+      }
+      staged.set(idOf(refOrId), data)
+    },
+  } as FragmentStore
+
+  return {
+    fragments,
+    close: () => {
+      closed = true
+    },
+  }
+}
+
+/**
+ * Collects every fragment id the page references, following refs inside
+ * fragments, and the refs that point at no fragment.
+ */
+function collectReferences(
+  page: JSONMappable | undefined,
+  staged: Map<string, JSONMappable>,
+  storeFragments: AllFragments
+): { referenced: Set<string>; dangling: Set<string> } {
+  const referenced = new Set<string>()
+  const dangling = new Set<string>()
+
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+
+    if (!node || typeof node !== 'object') {
+      return
+    }
+
+    if (isFragmentRef(node)) {
+      const id = node.__id
+      if (referenced.has(id) || dangling.has(id)) {
+        return
+      }
+
+      const data = staged.has(id) ? staged.get(id) : storeFragments[id]
+      if (data === undefined) {
+        dangling.add(id)
+      } else {
+        referenced.add(id)
+        visit(data)
+      }
+      return
+    }
+
+    Object.values(node).forEach(visit)
+  }
+
+  visit(page)
+  return { referenced, dangling }
+}
+
+function runBeforeSave(
+  beforeSave: BeforeSave,
+  prepared: PreparedSave,
+  response: SaveResponse | GraftResponse,
+  state: RootState,
+  pageKey: string
+): SaveResponse | Page | undefined {
+  const { nextPage, staged, target } = prepared
+
+  if (!nextPage) {
+    if (isDev) {
+      console.warn(
+        `Superglue: beforeSave was skipped because there is no page at ${pageKey} for this fragment graft.`
+      )
+    }
+    return nextPage
+  }
+
+  const prevPage = state.pages[pageKey]
+  const draft = JSON.parse(JSON.stringify(nextPage))
+  const { fragments, close } = createFragmentStore(state.fragments, staged)
+
+  const result = beforeSave(prevPage as BeforeSavePage, draft, {
+    action: response.action === 'graft' ? 'graft' : 'savePage',
+    target,
+    prevFragments: createFragmentReader(state.fragments),
+    fragments,
+  })
+  close()
+
+  if (!result) {
+    throw new Error(
+      'Superglue: beforeSave must return the page to save. Did you forget to return nextPage?'
+    )
+  }
+
+  return result as SaveResponse | Page
+}
+
+function commitSave(
+  dispatch: Dispatch,
+  pageKey: string,
+  prepared: PreparedSave,
+  page: SaveResponse | Page | undefined,
+  { savePage, onlyReferenced }: { savePage: boolean; onlyReferenced: boolean },
+  storeFragments: AllFragments
+) {
+  const { staged, receivedIds, graftedIds } = prepared
+  let referenced: Set<string> | undefined
+
+  if (onlyReferenced) {
+    const references = collectReferences(page, staged, storeFragments)
+    referenced = references.referenced
+
+    if (isDev) {
+      references.dangling.forEach((id) => {
+        console.warn(
+          `Superglue: the saved page at ${pageKey} references fragment "${id}", which does not exist.`
+        )
+      })
+    }
+  }
+
+  staged.forEach((data, fragmentId) => {
+    const unreferencedReceived =
+      referenced && receivedIds.has(fragmentId) && !referenced.has(fragmentId)
+
+    if (unreferencedReceived) {
+      if (isDev) {
+        console.warn(
+          `Superglue: fragment "${fragmentId}" was received but is not referenced by the page beforeSave returned, so it was not saved.`
+        )
+      }
+      return
+    }
+
+    if (graftedIds.has(fragmentId)) {
+      dispatch(updateFragment({ fragmentId, data }))
+    } else {
+      dispatch(saveFragment({ fragmentId, data, pageKey }))
+    }
+  })
+
+  if (savePage && page) {
+    dispatch(saveResponse({ pageKey, page }))
+  }
+}
+
 /**
  * Save and process a rendered view from PropsTemplate. This is the primitive
  * function that `visit` and `remote` calls when it receives a page.
  *
  * If you render a page outside the normal request response cycle, e.g,
  * websocket, you can use this function to save the payload.
+ *
+ * Pass `beforeSave` to modify what gets saved. See {@link BeforeSave}.
  */
 export function saveAndProcessPage(
   pageKey: string,
-  page: PageResponse
+  page: PageResponse,
+  { beforeSave }: { beforeSave?: BeforeSave } = {}
 ): SaveAndProcessPageThunk {
   return (dispatch, getState) => {
     pageKey = urlToPageKey(pageKey)
@@ -157,147 +442,33 @@ export function saveAndProcessPage(
       return Promise.resolve()
     }
 
-    let nextPage: SaveResponse | GraftResponse = page
-
     const state = getState()
-    if (page.action === 'savePage' && state.pages[pageKey]) {
-      nextPage = addPlaceholdersToDeferredNodes(
-        state.pages[pageKey],
-        state.fragments,
-        nextPage
-      )
-    }
+    const prepared = prepareSave(pageKey, page, state)
+    const isFragmentGraft = prepared.target?.kind === 'fragment'
 
-    // Collect the received fragments first, and save them only once the
-    // response is known to have somewhere to go.
-    const receivedFragments = new Map<string, JSONMappable>()
+    const pageToSave = beforeSave
+      ? runBeforeSave(beforeSave, prepared, page, state, pageKey)
+      : prepared.nextPage
 
-    page.fragments
-      .slice()
-      .reverse()
-      .forEach((fragment) => {
-        const { id, path } = fragment
-        const node = getIn(nextPage, path) as JSONMappable | undefined
-
-        if (node && !(typeof node === 'object' && '__id' in node)) {
-          nextPage = setIn(nextPage, path, { __id: id })
-          receivedFragments.set(id, node)
-        }
-      })
-
-    const saveReceivedFragments = () => {
-      receivedFragments.forEach((data, fragmentId) => {
-        dispatch(saveFragment({ fragmentId, data, pageKey }))
-      })
-    }
-
-    if (nextPage.action === 'graft') {
-      const { data: receivedNode, path, fragmentContext } = nextPage
-
-      if (typeof fragmentContext === 'string') {
-        const currentFragment = receivedFragments.has(fragmentContext)
-          ? receivedFragments.get(fragmentContext)
-          : getState().fragments[fragmentContext]
-        if (!currentFragment) {
-          throw new Error(
-            `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
-          )
-        }
-
-        saveReceivedFragments()
-        dispatch(
-          updateFragment({
-            fragmentId: fragmentContext,
-            data: graftNode(currentFragment, receivedNode, path),
-          })
-        )
-      } else {
-        const currentPage = getState().pages[pageKey]
-        if (!currentPage) {
-          throw new Error(
-            `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
-          )
-        }
-
-        saveReceivedFragments()
-        dispatch(
-          saveResponse({
-            pageKey,
-            page: graftNode(currentPage, receivedNode, path),
-          })
-        )
-      }
-    } else {
-      saveReceivedFragments()
-      dispatch(saveResponse({ pageKey, page: nextPage }))
-    }
+    commitSave(
+      dispatch,
+      pageKey,
+      prepared,
+      pageToSave,
+      {
+        savePage: !isFragmentGraft || !!beforeSave,
+        onlyReferenced: !!beforeSave,
+      },
+      state.fragments
+    )
 
     const hasFetch = typeof fetch != 'undefined'
     if (hasFetch) {
-      return dispatch(fetchDeferments(pageKey, nextPage.defers)).then(() =>
+      return dispatch(fetchDeferments(pageKey, page.defers)).then(() =>
         Promise.resolve()
       )
     } else {
       return Promise.resolve()
     }
   }
-}
-
-export function preparePageForSave<T extends JSONMappable = JSONMappable>(
-  nextPage: GraftResponse<T> | SaveResponse<T>,
-  prevPage: Page<T> | undefined,
-  prevFragments: AllFragments,
-  beforeSave: BeforeSave<T>
-): GraftResponse<T> | SaveResponse<T> {
-  const existingPage = prevPage
-    ? createProxy(
-        prevPage,
-        { current: prevFragments },
-        new Set(),
-        new WeakMap()
-      )
-    : undefined
-
-  nextPage.fragments
-    .slice()
-    .reverse()
-    .forEach((fragment) => {
-      const { path } = fragment
-
-      dangerouslyEachIn(nextPage, path, (child, key, nextKey) => {
-        if (Array.isArray(child) && key && !key.includes('=')) {
-          Object.freeze(child)
-        }
-
-        if (nextKey && !nextKey.includes('=') && parseInt(nextKey)) {
-          if (Array.isArray(child)) {
-            Object.defineProperty(child, nextKey, {
-              writable: false,
-              configurable: false,
-            })
-          }
-
-          if (
-            typeof child === 'object' &&
-            child !== null &&
-            !Array.isArray(child)
-          ) {
-            Object.defineProperty(child, nextKey, {
-              writable: false,
-              configurable: false,
-            })
-          }
-        }
-      })
-    })
-
-  return JSON.parse(
-    JSON.stringify(beforeSave(existingPage, nextPage), (_key, value) => {
-      if (value && typeof value === 'object' && value.__id) {
-        return { __id: value.__id }
-      }
-
-      return value
-    })
-  ) as typeof nextPage
 }

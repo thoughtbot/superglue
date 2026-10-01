@@ -330,8 +330,7 @@ describe('page', () => {
 
       const store = buildStore(initialState())
 
-      // Simulates the output of preparePageForSave after beforeSave copied
-      // a fragment ref from prevPage: data.sidebar is already {__id: 'sidebar_1'}
+      // Simulates a response where data.sidebar is already {__id: 'sidebar_1'}
       // but the fragments array still lists both parent and nested fragments.
       const receivedPage = {
         data: {

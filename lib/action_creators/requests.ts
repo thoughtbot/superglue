@@ -16,7 +16,7 @@ import {
   receiveResponse,
   visitEnd,
 } from '../actions'
-import { saveAndProcessPage, preparePageForSave } from './page'
+import { saveAndProcessPage } from './page'
 import {
   FetchArgs,
   PageResponse,
@@ -28,9 +28,7 @@ import {
   VisitCreator,
   NavigationAction,
   VisitResult,
-  BeforeSave,
 } from '../types'
-import { createProxy } from '../utils/proxy'
 import { SuperglueResponseError } from '../utils/request'
 
 /**
@@ -86,16 +84,9 @@ export class MismatchedComponentError extends Error {
   }
 }
 
-const defaultBeforeSave: BeforeSave = (prevPage, nextPage) => nextPage
-
 export const remote: RemoteCreator = (
   path,
-  {
-    pageKey: targetPageKey,
-    force = false,
-    beforeSave = defaultBeforeSave,
-    ...rest
-  } = {}
+  { pageKey: targetPageKey, force = false, beforeSave, ...rest } = {}
 ) => {
   targetPageKey = targetPageKey && urlToPageKey(targetPageKey)
 
@@ -109,7 +100,7 @@ export const remote: RemoteCreator = (
     return fetch(...fetchArgs)
       .then(parseResponse)
       .then(({ rsp, json }) => {
-        const { superglue, pages = {}, fragments } = getState()
+        const { superglue, pages = {} } = getState()
 
         let pageKey
         if (targetPageKey === undefined) {
@@ -152,13 +143,9 @@ the same page. Or if you're sure you want to proceed, use force: true.
           })
         )
 
-        let page = json
-
-        if (json.action === 'savePage' || json.action === 'graft') {
-          page = preparePageForSave(json, pages[pageKey], fragments, beforeSave)
-        }
-
-        return dispatch(saveAndProcessPage(pageKey, page)).then(() => meta)
+        return dispatch(saveAndProcessPage(pageKey, json, { beforeSave })).then(
+          () => meta
+        )
       })
       .catch((e) => handleFetchErr(e, fetchArgs, dispatch))
   }
@@ -166,12 +153,7 @@ the same page. Or if you're sure you want to proceed, use force: true.
 
 export const visit: VisitCreator = (
   path,
-  {
-    placeholderKey,
-    beforeSave = defaultBeforeSave,
-    revisit = false,
-    ...rest
-  } = {}
+  { placeholderKey, beforeSave, revisit = false, ...rest } = {}
 ) => {
   return (dispatch, getState, extra) => {
     const currentPageKey = getState().superglue.currentPageKey
@@ -261,26 +243,9 @@ to the same page.
           })
         )
 
-        // Read the state again: copyPage above may have just replaced the
-        // page at pageKey with the placeholder, and that's the page the
-        // response will be saved onto.
-        const latest = getState()
-        const existingPage = createProxy(
-          latest.pages[pageKey],
-          { current: latest.fragments },
-          new Set(),
-          new WeakMap()
+        return dispatch(saveAndProcessPage(pageKey, json, { beforeSave })).then(
+          () => visitMeta
         )
-
-        let page = json
-
-        if (json.action === 'savePage' || json.action === 'graft') {
-          page = JSON.parse(
-            JSON.stringify(beforeSave(existingPage, json))
-          ) as PageResponse
-        }
-
-        return dispatch(saveAndProcessPage(pageKey, page)).then(() => visitMeta)
       })
       .catch((e) => handleFetchErr(e, fetchArgs, dispatch))
       .finally(() => {

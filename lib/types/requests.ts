@@ -3,11 +3,10 @@ import {
   PageResponse,
   ComponentIdentifier,
   NavigationAction,
-  SaveResponse,
-  GraftResponse,
   Page,
 } from './page'
 import { JSONMappable } from './json'
+import { FragmentRef, Unproxy } from './fragment'
 import { FetchArgs } from './actions'
 
 export interface Visit {
@@ -106,35 +105,111 @@ export interface RemoteProps extends BaseProps {
   force?: boolean
 }
 
+/**
+ * A page as {@link BeforeSave} sees it: normalized, so fragments in `data`
+ * are `{ __id }` refs and their data is read through {@link FragmentReader}.
+ */
+export type BeforeSavePage<T = JSONMappable> = Omit<
+  Page<T>,
+  'data' | 'savedAt'
+> & {
+  data: Unproxy<T>
+  savedAt?: number
+}
+
+/**
+ * Something that identifies a fragment: a ref from a normalized page, or the
+ * fragment's id.
+ */
+export type FragmentRefOrId =
+  | FragmentRef<unknown, boolean>
+  | { __id: string }
+  | string
+
+/**
+ * Read access to fragments. Treat returned data as read-only; nested
+ * fragments are `{ __id }` refs.
+ */
+export interface FragmentReader {
+  get<U, P extends boolean>(
+    ref: FragmentRef<U, P>
+  ): P extends true ? Unproxy<U> : Unproxy<U> | undefined
+  get(refOrId: FragmentRefOrId): JSONMappable | undefined
+  has(refOrId: FragmentRefOrId): boolean
+}
+
+/**
+ * Read and write access to the fragments being saved. Reads return the
+ * staged data (received in the response, or set during this save) and fall
+ * back to the store.
+ */
+export interface FragmentStore extends FragmentReader {
+  set<U>(ref: FragmentRef<U, boolean>, data: Unproxy<U>): void
+  set(refOrId: FragmentRefOrId, data: JSONMappable): void
+}
+
+/**
+ * Where a graft response lands: onto the page, or into a fragment. `path`
+ * is relative to the page or to the fragment.
+ */
+export type BeforeSaveTarget =
+  | { kind: 'page'; path: string }
+  | { kind: 'fragment'; id: string; path: string }
+
+export interface BeforeSaveInfo {
+  action: 'savePage' | 'graft'
+  /** Set for graft responses */
+  target?: BeforeSaveTarget
+  /** The fragments in the store before this save */
+  prevFragments: FragmentReader
+  /** The fragments being saved, falling back to the store */
+  fragments: FragmentStore
+}
+
 export interface BeforeSave<T = JSONMappable> {
   /**
-   * A callback that fires in between recieving a payload and saving a
-   * payload. Use this callback to modify the payload before it gets saved. Its
-   * useful for appending, prepending, shuffeling, etc. recieved data to
-   * existing data.
+   * A callback that fires in between receiving a payload and saving it. Use
+   * it to modify what gets saved, e.g., appending received data to existing
+   * data.
    *
-   * `prevPage` is `undefined` when there is no existing page in the store
-   * (e.g. on a first visit).
+   * Both pages are normalized: fragments are `{ __id }` refs, and their data
+   * is read with `prevFragments` and `fragments`. `nextPage` is what will be
+   * saved if returned unchanged; for a graft it is the full page with the
+   * received node already in place. `prevPage` is `undefined` when there is
+   * no existing page in the store (e.g. on a first visit).
    *
    * ```
    * const beforeSave = (prevPage, nextPage) => {
-   *   const prevMessages = prevPage?.data?.messages ?? []
-   *   nextPage.data.messages = [
-   *     ...prevMessages,
-   *     ...nextPage.data.messages
+   *   nextPage.data.posts.list = [
+   *     ...prevPage.data.posts.list,
+   *     ...nextPage.data.posts.list,
    *   ]
    *
    *   return nextPage
    * }
    *
-   * remote("/posts", {beforeSave})
+   * remote(posts.nextPagePath, { beforeSave })
    *```
+   *
+   * When the list itself is a fragment, edit the fragment instead:
+   *
+   * ```
+   * const beforeSave = (prevPage, nextPage, { prevFragments, fragments }) => {
+   *   const listRef = nextPage.data.posts
+   *   fragments.set(listRef, [
+   *     ...prevFragments.get(listRef),
+   *     ...fragments.get(listRef),
+   *   ])
+   *
+   *   return nextPage
+   * }
+   * ```
    */
-
-  <U extends SaveResponse<T> | GraftResponse<T>>(
-    prevPage: Page<T> | undefined,
-    nextPage: U
-  ): U
+  (
+    prevPage: BeforeSavePage<T> | undefined,
+    nextPage: BeforeSavePage<T>,
+    info: BeforeSaveInfo
+  ): BeforeSavePage<T>
 }
 
 export interface ApplicationRemote {

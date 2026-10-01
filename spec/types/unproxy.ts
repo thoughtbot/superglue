@@ -1,0 +1,43 @@
+// Type-level tests, checked by `tsc -p spec/types` (part of `lint:types`).
+// Each `@ts-expect-error` must be an error, and every other line must
+// compile.
+
+import { unproxy } from '../../lib'
+import type { Fragment, FragmentRef } from '../../lib'
+
+type Author = { name: string }
+type Post = { id: number; title: string; author: Fragment<Author, true> }
+
+declare const post: Fragment<Post, true>
+declare const maybePost: Fragment<Post>
+declare const posts: Array<Fragment<Post, true>>
+declare const content: { post: Fragment<Post, true>; heading: string }
+declare const ref: FragmentRef<Post, true>
+
+// Unproxying a fragment gives its data, with nested fragments as refs.
+const data = unproxy(post)
+const title: string = data.title
+const authorId: string = data.author.__id
+// @ts-expect-error the fragment's own data has no __id
+data.__id
+
+// An optional fragment may be missing.
+const maybeData = unproxy(maybePost)
+const maybeTitle: string | undefined = maybeData?.title
+// @ts-expect-error it may be undefined
+maybeData.title
+
+// Unproxying a container keeps the fragments inside it as refs.
+const postRefs = unproxy(posts)
+const firstId: string = postRefs[0].__id
+// @ts-expect-error items are refs, not data
+postRefs[0].title
+
+const page = unproxy(content)
+const postId: string = page.post.__id
+const heading: string = page.heading
+
+// A ref passes through unchanged.
+const sameRef: FragmentRef<Post, true> = unproxy(ref)
+
+export { title, authorId, maybeTitle, firstId, postId, heading, sameRef }

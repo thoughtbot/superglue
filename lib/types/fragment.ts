@@ -75,6 +75,23 @@ export type Unproxy<T> = T extends Fragment<infer U, infer P>
   : T
 
 /**
+ * The type {@link unproxy} returns for a value read from {@link useContent}.
+ *
+ * `unproxy` returns what's stored at the node passed in. A fragment is stored
+ * as its data, so unproxying a fragment gives that data, with any fragments
+ * nested inside it as refs. A container is stored with refs, so unproxying a
+ * container gives the fragments inside it as refs. A ref, `undefined`, or
+ * `null` is returned as is.
+ */
+export type Unproxied<T> = T extends undefined | null
+  ? T
+  : T extends FragmentRef<unknown, boolean>
+  ? T
+  : T extends { __id: string }
+  ? Unproxy<Omit<T, '__id'>>
+  : Unproxy<T>
+
+/**
  * A FragmentRef is a reference to a Fragment.
  *
  * @prop __id A user supplied string identifying the fragment. This is usually created using

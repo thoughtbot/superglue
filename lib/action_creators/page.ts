@@ -26,7 +26,7 @@ import {
   SaveResponse,
 } from '../types'
 import { handleStreamResponse } from './stream'
-import { createProxy } from '../utils/proxy'
+import { createProxy, unproxy } from '../utils/proxy'
 
 function fetchDeferments(
   pageKey: string,
@@ -72,20 +72,48 @@ function fetchDeferments(
   }
 }
 
-function addPlaceholdersToDeferredNodes(
-  existingPage: Page,
-  page: PageResponse
-): PageResponse {
-  const { defers = [] } = existingPage
+function isFragmentRef(node: unknown): node is { __id: string } {
+  return (
+    !!node &&
+    typeof node === 'object' &&
+    typeof (node as { __id?: unknown }).__id === 'string'
+  )
+}
 
-  const prevDefers = defers.map(({ path }) => {
-    const node = getIn(existingPage, path)
-    const copy = JSON.stringify(node)
-    return [path, JSON.parse(copy)]
-  })
+/**
+ * Looks up `path` on the stored page, following fragment refs along the way,
+ * and returns the node normalized: a fragment becomes a `{ __id }` ref, and
+ * anything else is the stored node as is.
+ */
+function getNormalizedIn(
+  storedPage: Page,
+  storeFragments: AllFragments,
+  path: string
+): JSONMappable | undefined {
+  const pageProxy = createProxy(
+    storedPage,
+    { current: storeFragments },
+    new Set(),
+    new WeakMap()
+  )
+  const node = getIn(pageProxy, path) as JSONMappable | undefined
 
-  return prevDefers.reduce((memo, [path, node]) => {
-    return setIn(page, path, node)
+  if (isFragmentRef(node)) {
+    return { __id: node.__id }
+  }
+
+  return unproxy(node) as JSONMappable | undefined
+}
+
+function addPlaceholdersToDeferredNodes<T extends PageResponse>(
+  storedPage: Page,
+  storeFragments: AllFragments,
+  page: T
+): T {
+  const { defers = [] } = storedPage
+
+  return defers.reduce((memo, { path }) => {
+    return setIn(memo, path, getNormalizedIn(storedPage, storeFragments, path))
   }, page)
 }
 
@@ -133,16 +161,11 @@ export function saveAndProcessPage(
 
     const state = getState()
     if (page.action === 'savePage' && state.pages[pageKey]) {
-      const existingPage = createProxy(
+      nextPage = addPlaceholdersToDeferredNodes(
         state.pages[pageKey],
-        { current: state.fragments },
-        new Set(),
-        new WeakMap()
+        state.fragments,
+        nextPage
       )
-
-      nextPage = JSON.parse(
-        JSON.stringify(addPlaceholdersToDeferredNodes(existingPage, nextPage))
-      ) as SaveResponse
     }
 
     page.fragments

@@ -96,7 +96,6 @@ describe('start', () => {
           },
           componentIdentifier: 'home',
           assets: ['123.js', '123.css'],
-          fragments: [],
           csrfToken: 'token',
           savedAt: expect.any(Number),
         },
@@ -157,7 +156,6 @@ describe('navigation', () => {
         csrfToken: 'token',
         assets: ['123.js', '123.css'],
         componentIdentifier: 'about',
-        fragments: [],
         savedAt: expect.any(Number),
       }
 
@@ -231,7 +229,6 @@ describe('navigation', () => {
         csrfToken: 'token',
         assets: ['123.js', '123.css'],
         componentIdentifier: 'about',
-        fragments: [],
         savedAt: expect.any(Number),
       }
       const user = userEvent.setup()
@@ -616,7 +613,6 @@ describe('navigation', () => {
         csrfToken: 'token',
         assets: ['123.js', '123.css'],
         componentIdentifier: 'about',
-        fragments: [],
         savedAt: expect.any(Number),
       }
 

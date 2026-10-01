@@ -168,6 +168,10 @@ export function saveAndProcessPage(
       )
     }
 
+    // Collect the received fragments first, and save them only once the
+    // response is known to have somewhere to go.
+    const receivedFragments = new Map<string, JSONMappable>()
+
     page.fragments
       .slice()
       .reverse()
@@ -177,28 +181,30 @@ export function saveAndProcessPage(
 
         if (node && !(typeof node === 'object' && '__id' in node)) {
           nextPage = setIn(nextPage, path, { __id: id })
-
-          dispatch(
-            saveFragment({
-              fragmentId: id,
-              data: node,
-              pageKey,
-            })
-          )
+          receivedFragments.set(id, node)
         }
       })
+
+    const saveReceivedFragments = () => {
+      receivedFragments.forEach((data, fragmentId) => {
+        dispatch(saveFragment({ fragmentId, data, pageKey }))
+      })
+    }
 
     if (nextPage.action === 'graft') {
       const { data: receivedNode, path, fragmentContext } = nextPage
 
       if (typeof fragmentContext === 'string') {
-        const currentFragment = getState().fragments[fragmentContext]
+        const currentFragment = receivedFragments.has(fragmentContext)
+          ? receivedFragments.get(fragmentContext)
+          : getState().fragments[fragmentContext]
         if (!currentFragment) {
           throw new Error(
             `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
           )
         }
 
+        saveReceivedFragments()
         dispatch(
           updateFragment({
             fragmentId: fragmentContext,
@@ -213,6 +219,7 @@ export function saveAndProcessPage(
           )
         }
 
+        saveReceivedFragments()
         dispatch(
           saveResponse({
             pageKey,
@@ -221,6 +228,7 @@ export function saveAndProcessPage(
         )
       }
     } else {
+      saveReceivedFragments()
       dispatch(saveResponse({ pageKey, page: nextPage }))
     }
 

@@ -133,6 +133,99 @@ describe('page', () => {
         })
     })
 
+    it('keeps fragment refs inside a deferred placeholder', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { metrics: { total: 5, author: { __id: 'user_1' } } },
+            defers: [
+              { url: '/bar?props_at=data.metrics', path: 'data.metrics' },
+            ],
+            savedAt: 1,
+          },
+        },
+        fragments: { user_1: { name: 'Ada' } },
+      })
+
+      const receivedPage = {
+        data: { metrics: { total: 0 }, title: 'Dashboard' },
+        defers: [{ url: '/bar?props_at=data.metrics', path: 'data.metrics' }],
+        fragments: [],
+        action: 'savePage',
+      }
+
+      await store.dispatch(saveAndProcessPage('/bar', receivedPage))
+
+      expect(store.getState().pages['/bar'].data).toEqual({
+        metrics: { total: 5, author: { __id: 'user_1' } },
+        title: 'Dashboard',
+      })
+    })
+
+    it('keeps a deferred placeholder that is a fragment as a ref', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { metrics: { __id: 'metrics_1' } },
+            defers: [
+              { url: '/bar?props_at=data.metrics', path: 'data.metrics' },
+            ],
+            savedAt: 1,
+          },
+        },
+        fragments: { metrics_1: { total: 5 } },
+      })
+
+      const receivedPage = {
+        data: { metrics: { total: 0 } },
+        defers: [{ url: '/bar?props_at=data.metrics', path: 'data.metrics' }],
+        fragments: [],
+        action: 'savePage',
+      }
+
+      await store.dispatch(saveAndProcessPage('/bar', receivedPage))
+
+      const { pages, fragments } = store.getState()
+      expect(pages['/bar'].data.metrics).toEqual({ __id: 'metrics_1' })
+      expect(fragments.metrics_1).toEqual({ total: 5 })
+    })
+
+    it('keeps every deferred placeholder when there are several', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { metrics: { total: 5 }, feed: { items: ['a'] } },
+            defers: [
+              { url: '/bar?props_at=data.metrics', path: 'data.metrics' },
+              { url: '/bar?props_at=data.feed', path: 'data.feed' },
+            ],
+            savedAt: 1,
+          },
+        },
+        fragments: {},
+      })
+
+      const receivedPage = {
+        data: { metrics: { total: 0 }, feed: { items: [] } },
+        defers: [
+          { url: '/bar?props_at=data.metrics', path: 'data.metrics' },
+          { url: '/bar?props_at=data.feed', path: 'data.feed' },
+        ],
+        fragments: [],
+        action: 'savePage',
+      }
+
+      await store.dispatch(saveAndProcessPage('/bar', receivedPage))
+
+      expect(store.getState().pages['/bar'].data).toEqual({
+        metrics: { total: 5 },
+        feed: { items: ['a'] },
+      })
+    })
+
     it('uses existing fragment nodes as placeholders for deferred fragments', () => {
       const initialState = () => {
         return {

@@ -680,6 +680,40 @@ describe('page', () => {
       })
     })
 
+    it('saves fragments inside a stream response once', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/chat': { data: { messages: { __id: 'messages' } }, savedAt: 1 },
+        },
+        fragments: { messages: [] },
+      })
+
+      const streamResponse = {
+        data: [
+          {
+            handler: 'append',
+            fragmentIds: ['messages'],
+            data: { id: 1, author: { name: 'Ada' } },
+            options: {},
+          },
+        ],
+        fragments: [{ id: 'author_1', path: 'data.0.data.author' }],
+        assets: [],
+        csrfToken: 'token',
+        action: 'handleStreamResponse',
+        flash: {},
+      }
+
+      await store.dispatch(saveAndProcessPage('/chat', streamResponse))
+
+      const { fragments } = store.getState()
+      expect(fragments.author_1).toEqual({ name: 'Ada' })
+      expect(fragments.messages).toEqual([
+        { id: 1, author: { __id: 'author_1' } },
+      ])
+    })
+
     it('handles a streamResponse', () => {
       const page = {
         data: {

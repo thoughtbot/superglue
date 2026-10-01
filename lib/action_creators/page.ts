@@ -121,7 +121,15 @@ export function saveAndProcessPage(
 ): SaveAndProcessPageThunk {
   return (dispatch, getState) => {
     pageKey = urlToPageKey(pageKey)
-    let nextPage = page
+
+    if (page.action === 'handleStreamResponse') {
+      // Stream responses normalize their own fragments. We resolve the
+      // promise here because fragment responses have deferment disabled.
+      dispatch(handleStreamResponse(page))
+      return Promise.resolve()
+    }
+
+    let nextPage: SaveResponse | GraftResponse = page
 
     const state = getState()
     if (page.action === 'savePage' && state.pages[pageKey]) {
@@ -134,7 +142,7 @@ export function saveAndProcessPage(
 
       nextPage = JSON.parse(
         JSON.stringify(addPlaceholdersToDeferredNodes(existingPage, nextPage))
-      ) as PageResponse
+      ) as SaveResponse
     }
 
     page.fragments
@@ -189,11 +197,6 @@ export function saveAndProcessPage(
           })
         )
       }
-    } else if (nextPage.action === 'handleStreamResponse') {
-      // We resolve the promise here because fragment responses
-      // have deferment disabled.
-      dispatch(handleStreamResponse(nextPage))
-      return Promise.resolve()
     } else {
       dispatch(saveResponse({ pageKey, page: nextPage }))
     }

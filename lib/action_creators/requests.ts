@@ -209,7 +209,7 @@ export const visit: VisitCreator = (
     return fetch(...fetchArgs)
       .then(parseResponse)
       .then(({ rsp, json }) => {
-        const { superglue, pages = {}, fragments } = getState()
+        const { superglue, pages = {} } = getState()
         const isGet = fetchArgs[1].method === 'GET'
         const pageKey = calculatePageKey(rsp, isGet, currentPageKey)
 
@@ -261,9 +261,13 @@ to the same page.
           })
         )
 
+        // Read the state again: copyPage above may have just replaced the
+        // page at pageKey with the placeholder, and that's the page the
+        // response will be saved onto.
+        const latest = getState()
         const existingPage = createProxy(
-          pages[pageKey],
-          { current: fragments },
+          latest.pages[pageKey],
+          { current: latest.fragments },
           new Set(),
           new WeakMap()
         )

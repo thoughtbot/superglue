@@ -1025,6 +1025,78 @@ describe('visit', () => {
         .then(done, fail)
     }))
 
+  it('passes the placeholder copy as prevPage when grafting to a new page key', async () => {
+    const store = buildStore({
+      superglue: { assets: [], currentPageKey: '/current' },
+      pages: {
+        '/current': {
+          data: { address: { zip: 10001 }, title: 'Current' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+      },
+    })
+    fetchMock.mock(
+      'https://example.com/details?props_at=data.address&format=json',
+      rsp.graftSuccessWithNewZip()
+    )
+
+    let capturedPrevPage = 'not called'
+    await store.dispatch(
+      visit('/details?props_at=data.address', {
+        beforeSave: (prevPage, nextPage) => {
+          capturedPrevPage = JSON.parse(JSON.stringify(prevPage ?? null))
+          return nextPage
+        },
+      })
+    )
+
+    expect(capturedPrevPage.data).toEqual({
+      address: { zip: 10001 },
+      title: 'Current',
+    })
+  })
+
+  it('passes the placeholder copy as prevPage when grafting to a page key already stored', async () => {
+    const store = buildStore({
+      superglue: { assets: [], currentPageKey: '/current' },
+      pages: {
+        '/current': {
+          data: { address: { zip: 10001 }, title: 'Current' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+        '/details': {
+          data: { address: { zip: 99999 }, title: 'Stale details' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+      },
+    })
+    fetchMock.mock(
+      'https://example.com/details?props_at=data.address&format=json',
+      rsp.graftSuccessWithNewZip()
+    )
+
+    let capturedPrevPage = 'not called'
+    await store.dispatch(
+      visit('/details?props_at=data.address', {
+        beforeSave: (prevPage, nextPage) => {
+          capturedPrevPage = JSON.parse(JSON.stringify(prevPage ?? null))
+          return nextPage
+        },
+      })
+    )
+
+    expect(capturedPrevPage.data).toEqual({
+      address: { zip: 10001 },
+      title: 'Current',
+    })
+  })
+
   it('throws an error when the componentIdentifer of the placeholder is different when attempting to graft', () => {
     const initialState = {
       superglue: {

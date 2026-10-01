@@ -1,6 +1,5 @@
 import type { Action } from '@reduxjs/toolkit'
 import {
-  handleFragmentGraft,
   saveFragment,
   updateFragment,
   removeFragments,
@@ -8,26 +7,7 @@ import {
   prependToFragment,
   resetStore,
 } from '../actions'
-import { AllFragments, GraftResponse, JSONMappable } from '../types'
-import { graftNodeOntoTarget } from './pageReducer'
-
-function handleFragmentGraftResponse(
-  state: AllFragments,
-  key: string,
-  response: GraftResponse
-): AllFragments {
-  const target = state[key]
-
-  if (!target) {
-    const error = new Error(
-      `Superglue was looking for ${key} in your fragments, but could not find it.`
-    )
-    throw error
-  }
-  const { data: receivedNode, path: pathToNode } = response
-
-  return graftNodeOntoTarget(state, key, receivedNode, pathToNode)
-}
+import { AllFragments, JSONMappable } from '../types'
 
 function upsertFragmentArray(
   state: AllFragments,
@@ -87,11 +67,6 @@ export function fragmentReducer(
       delete next[id]
     }
     return next
-  }
-
-  if (handleFragmentGraft.match(action)) {
-    const { fragmentId, response } = action.payload
-    return handleFragmentGraftResponse(state, fragmentId, response)
   }
 
   if (saveFragment.match(action)) {

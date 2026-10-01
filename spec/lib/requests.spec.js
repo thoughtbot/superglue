@@ -570,7 +570,7 @@ describe('remote', () => {
     })
   })
 
-  it('fires SUPERGLUE_HANDLE_GRAFT when the response is a graft', () =>
+  it('saves the grafted page when the response is a graft', () =>
     new Promise((done) => {
       const store = buildStore({
         ...initialState(),
@@ -579,7 +579,7 @@ describe('remote', () => {
             heading: {
               cart: {},
             },
-            fragments: [],
+            savedAt: 1000,
           },
         },
       })
@@ -603,17 +603,14 @@ describe('remote', () => {
         const lastAction = actions[actions.length - 1]
         const { type, payload } = lastAction
 
-        if (type === '@@superglue/HANDLE_GRAFT') {
+        if (type === '@@superglue/SAVE_RESPONSE') {
           expect(payload).toEqual({
             pageKey: '/foo',
             page: {
-              data: 'success',
-              action: 'graft',
-              path: 'heading.cart',
-              csrfToken: 'token',
-              assets: [],
-              fragments: [],
-              defers: [],
+              heading: {
+                cart: 'success',
+              },
+              savedAt: 1000,
             },
           })
 
@@ -901,7 +898,7 @@ describe('visit', () => {
     }))
 
   it('uses the currentPageKey as the placeholder implicitly when attempting to graft', () =>
-    new Promise((done) => {
+    new Promise((done, fail) => {
       const initialState = {
         superglue: {
           assets: [],
@@ -945,7 +942,7 @@ describe('visit', () => {
           payload: expect.any(Object),
         },
         {
-          type: '@@superglue/HANDLE_GRAFT',
+          type: '@@superglue/SAVE_RESPONSE',
           payload: expect.any(Object),
         },
         {
@@ -959,13 +956,11 @@ describe('visit', () => {
         .then(() => {
           expect(allSuperglueActions(store)).toEqual(expectedActions)
         })
-        .finally(() => {
-          done()
-        })
+        .then(done, fail)
     }))
 
   it('uses an explicit placeholder when attempting to graft', () =>
-    new Promise((done) => {
+    new Promise((done, fail) => {
       const initialState = {
         superglue: {
           assets: [],
@@ -1009,7 +1004,7 @@ describe('visit', () => {
           payload: expect.any(Object),
         },
         {
-          type: '@@superglue/HANDLE_GRAFT',
+          type: '@@superglue/SAVE_RESPONSE',
           payload: expect.any(Object),
         },
         {
@@ -1027,9 +1022,7 @@ describe('visit', () => {
         .then(() => {
           expect(allSuperglueActions(store)).toEqual(expectedActions)
         })
-        .finally(() => {
-          done()
-        })
+        .then(done, fail)
     }))
 
   it('throws an error when the componentIdentifer of the placeholder is different when attempting to graft', () => {

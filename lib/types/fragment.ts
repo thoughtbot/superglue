@@ -63,16 +63,40 @@ export type Fragment<T, Present = false> = Present extends true
 /**
  * Utility type for unproxy that converts Fragment types to fragment references.
  * This recursively processes objects and arrays to convert Fragment<T> to { __id: string }.
+ *
+ * Whether a fragment is always present is read from the type itself: a
+ * `Fragment<T, true>` has no `undefined` in it and becomes
+ * `FragmentRef<T, true>`, while a `Fragment<T>` includes `undefined` and
+ * becomes `FragmentRef<T, false>`.
  */
-export type Unproxy<T> = T extends Fragment<infer U, infer P>
-  ? P extends boolean
-    ? FragmentRef<U, P>
-    : FragmentRef<U, false>
+export type Unproxy<T> = [Exclude<T, undefined>] extends [never]
+  ? T
+  : [Exclude<T, undefined>] extends [FragmentRef<unknown, boolean>]
+  ? T
+  : [Exclude<T, undefined>] extends [Fragment<infer U, true>]
+  ? FragmentRef<U, undefined extends T ? false : true>
   : T extends (infer U)[]
   ? Unproxy<U>[]
   : T extends object
   ? { [K in keyof T]: Unproxy<T[K]> }
   : T
+
+/**
+ * The type {@link unproxy} returns for a value read from {@link useContent}.
+ *
+ * `unproxy` returns what's stored at the node passed in. A fragment is stored
+ * as its data, so unproxying a fragment gives that data, with any fragments
+ * nested inside it as refs. A container is stored with refs, so unproxying a
+ * container gives the fragments inside it as refs. A ref, `undefined`, or
+ * `null` is returned as is.
+ */
+export type Unproxied<T> = T extends undefined | null
+  ? T
+  : T extends FragmentRef<unknown, boolean>
+  ? T
+  : T extends Fragment<infer U, true>
+  ? Unproxy<U>
+  : Unproxy<T>
 
 /**
  * A FragmentRef is a reference to a Fragment.

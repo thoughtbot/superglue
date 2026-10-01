@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react'
 import {
   JSONMappable,
   RootState,
-  Unproxy,
+  Unproxied,
   PageKey,
   ValidateOption,
 } from '../types'
@@ -124,9 +124,12 @@ export function useContent<T = JSONMappable>(
 }
 
 /**
- * Extracts the underlying state from an {@link useContent} proxy
+ * Extracts the underlying state from an {@link useContent} proxy.
  *
+ * Returns what's stored at the node passed in: a fragment gives its data,
+ * with nested fragments as refs, and a container gives the fragments inside
+ * it as refs. See {@link Unproxied}.
  */
-export function unproxy<T>(proxy: T): Unproxy<T> {
+export function unproxy<T>(proxy: T): Unproxied<T> {
   return unproxyUtil(proxy)
 }

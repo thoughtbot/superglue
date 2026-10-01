@@ -9,7 +9,7 @@
     "lint": "run-p lint:eslint lint:types lint:prettier",
     "lint:eslint": "eslint --max-warnings=0 --ext js,jsx,ts,tsx ./lib ./spec",
     "lint:prettier": "prettier --check '**/*' --ignore-unknown",
-    "lint:types": "tsc",
+    "lint:types": "tsc && tsc -p spec/types",
     "fix:prettier": "prettier --write '**/*' --ignore-unknown",
     "test": "vitest",
     "test:run": "vitest run",

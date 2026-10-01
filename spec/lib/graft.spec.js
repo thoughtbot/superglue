@@ -103,6 +103,31 @@ describe('grafting', () => {
         store.dispatch(saveAndProcessPage('/posts', response))
       ).toThrow('Superglue was looking for /posts in your state')
     })
+    it('writes none of the received fragments when the page does not exist', () => {
+      const store = buildStore({
+        ...initialState(),
+        fragments: { user_1: { name: 'Ada' } },
+      })
+      const response = buildGraftResponse({
+        path: 'data.posts',
+        data: {
+          list: [{ id: 3, title: 'post 3' }],
+          author: { name: 'Ada Lovelace' },
+        },
+        fragments: [
+          { id: 'post_3', path: 'data.list.0' },
+          { id: 'user_1', path: 'data.author' },
+        ],
+      })
+
+      expect(() =>
+        store.dispatch(saveAndProcessPage('/posts', response))
+      ).toThrow('Superglue was looking for /posts in your state')
+
+      const { fragments } = store.getState()
+      expect(fragments.post_3).toBeUndefined()
+      expect(fragments.user_1).toEqual({ name: 'Ada' })
+    })
   })
 
   describe('into a fragment', () => {
@@ -157,6 +182,22 @@ describe('grafting', () => {
       ).toThrow(
         'Superglue was looking for comment_404 in your fragments, but could not find it.'
       )
+    })
+
+    it('writes none of the received fragments when the fragment does not exist', () => {
+      const store = buildCommentStore()
+      const response = buildGraftResponse({
+        path: 'details',
+        fragmentContext: 'comment_404',
+        data: { likes: 9, author: { name: 'Bob' } },
+        fragments: [{ id: 'user_2', path: 'data.author' }],
+      })
+
+      expect(() =>
+        store.dispatch(saveAndProcessPage('/posts/1', response))
+      ).toThrow('Superglue was looking for comment_404 in your fragments')
+
+      expect(store.getState().fragments.user_2).toBeUndefined()
     })
   })
 })

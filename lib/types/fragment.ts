@@ -63,11 +63,18 @@ export type Fragment<T, Present = false> = Present extends true
 /**
  * Utility type for unproxy that converts Fragment types to fragment references.
  * This recursively processes objects and arrays to convert Fragment<T> to { __id: string }.
+ *
+ * Whether a fragment is always present is read from the type itself: a
+ * `Fragment<T, true>` has no `undefined` in it and becomes
+ * `FragmentRef<T, true>`, while a `Fragment<T>` includes `undefined` and
+ * becomes `FragmentRef<T, false>`.
  */
-export type Unproxy<T> = T extends Fragment<infer U, infer P>
-  ? P extends boolean
-    ? FragmentRef<U, P>
-    : FragmentRef<U, false>
+export type Unproxy<T> = [Exclude<T, undefined>] extends [never]
+  ? T
+  : [Exclude<T, undefined>] extends [FragmentRef<unknown, boolean>]
+  ? T
+  : [Exclude<T, undefined>] extends [Fragment<infer U, true>]
+  ? FragmentRef<U, undefined extends T ? false : true>
   : T extends (infer U)[]
   ? Unproxy<U>[]
   : T extends object
@@ -87,8 +94,8 @@ export type Unproxied<T> = T extends undefined | null
   ? T
   : T extends FragmentRef<unknown, boolean>
   ? T
-  : T extends { __id: string }
-  ? Unproxy<Omit<T, '__id'>>
+  : T extends Fragment<infer U, true>
+  ? Unproxy<U>
   : Unproxy<T>
 
 /**

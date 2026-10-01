@@ -2,8 +2,15 @@
 // Each `@ts-expect-error` must be an error, and every other line must
 // compile.
 
-import { unproxy } from '../../lib'
+import { unproxy, useFragment } from '../../lib'
 import type { Fragment, FragmentRef } from '../../lib'
+
+// Exact type equality: true only when X and Y are the same type.
+type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y
+  ? 1
+  : 2
+  ? true
+  : false
 
 type Author = { name: string }
 type Post = { id: number; title: string; author: Fragment<Author, true> }
@@ -37,7 +44,49 @@ const page = unproxy(content)
 const postId: string = page.post.__id
 const heading: string = page.heading
 
+// Refs inside a container keep whether the fragment is always present.
+declare const mixed: {
+  present: Fragment<Post, true>
+  optional: Fragment<Post>
+  list: Array<Fragment<Post, true>>
+}
+const unproxiedMixed = unproxy(mixed)
+const presentIsPresent: Equal<
+  typeof unproxiedMixed.present,
+  FragmentRef<Post, true>
+> = true
+const optionalIsOptional: Equal<
+  typeof unproxiedMixed.optional,
+  FragmentRef<Post, false>
+> = true
+const listItemIsPresent: Equal<
+  (typeof unproxiedMixed.list)[number],
+  FragmentRef<Post, true>
+> = true
+const nestedIsPresent: Equal<
+  typeof data.author,
+  FragmentRef<Author, true>
+> = true
+
+// So an always-present ref reads without an undefined check.
+const listTitle: string = useFragment(unproxiedMixed.list[0]).title
+// @ts-expect-error an optional ref may read undefined
+useFragment(unproxiedMixed.optional).title
+
 // A ref passes through unchanged.
 const sameRef: FragmentRef<Post, true> = unproxy(ref)
 
-export { title, authorId, maybeTitle, firstId, postId, heading, sameRef }
+export {
+  title,
+  authorId,
+  maybeTitle,
+  firstId,
+  postId,
+  heading,
+  sameRef,
+  presentIsPresent,
+  optionalIsOptional,
+  listItemIsPresent,
+  nestedIsPresent,
+  listTitle,
+}

@@ -1,7 +1,7 @@
 import { describe, expect, afterEach, it } from 'vitest'
 import fetchMock from 'fetch-mock'
 import { saveAndProcessPage } from '../../lib/action_creators'
-import { handleGraft, saveResponse } from '../../lib/actions'
+import { saveResponse } from '../../lib/actions'
 import {
   buildStore,
   allSuperglueActions,
@@ -28,29 +28,6 @@ describe('page', () => {
           pageKey,
           page,
         },
-      })
-    })
-  })
-
-  describe('handleGraft', () => {
-    it('fires HANDLE_GRAFT', () => {
-      const pageKey = '/test'
-      const page = {
-        data: {
-          d: 'foo',
-        },
-        path: 'a.b',
-        fragments: [['foo', 'bar']],
-      }
-
-      const action = handleGraft({
-        pageKey,
-        page,
-      })
-
-      expect(action).toEqual({
-        type: '@@superglue/HANDLE_GRAFT',
-        payload: { pageKey, page },
       })
     })
   })
@@ -285,7 +262,7 @@ describe('page', () => {
         })
     })
 
-    it('handles deferments on the page and fires HANDLE_GRAFT', () => {
+    it('handles deferments on the page and saves the grafted page', () => {
       const store = buildStore({
         ...initialState(),
         pages: {
@@ -324,18 +301,13 @@ describe('page', () => {
           payload: expect.any(Object),
         },
         {
-          type: '@@superglue/HANDLE_GRAFT',
+          type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: {
-              data: 'success',
-              action: 'graft',
-              path: 'body',
-              csrfToken: 'token',
-              fragments: [],
-              assets: [],
-              defers: [],
-            },
+            page: expect.objectContaining({
+              body: 'success',
+              savedAt: expect.any(Number),
+            }),
           },
         },
         {
@@ -446,18 +418,13 @@ describe('page', () => {
           payload: expect.any(Object),
         },
         {
-          type: '@@superglue/HANDLE_GRAFT',
+          type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: {
-              data: 'success',
-              action: 'graft',
-              path: 'body',
-              csrfToken: 'token',
-              fragments: [],
-              assets: [],
-              defers: [],
-            },
+            page: expect.objectContaining({
+              body: 'success',
+              savedAt: expect.any(Number),
+            }),
           },
         },
         {
@@ -521,7 +488,34 @@ describe('page', () => {
       })
     })
 
-    it('fires HANDLE_GRAFT and process a page', () => {
+    it('grafts onto a page whose key contains a dot', () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/files/report.pdf': { data: { summary: {} }, savedAt: 1000 },
+        },
+      })
+
+      const page = {
+        data: { pages: 3 },
+        action: 'graft',
+        path: 'data.summary',
+        csrfToken: '',
+        assets: [],
+        defers: [],
+        fragments: [],
+      }
+
+      return store
+        .dispatch(saveAndProcessPage('/files/report.pdf', page))
+        .then(() => {
+          expect(store.getState().pages['/files/report.pdf'].data).toEqual({
+            summary: { pages: 3 },
+          })
+        })
+    })
+
+    it('saves the grafted page', () => {
       const store = buildStore({
         ...initialState(),
         pages: {
@@ -529,7 +523,7 @@ describe('page', () => {
             heading: {
               cart: {},
             },
-            fragments: [],
+            savedAt: 1000,
           },
         },
       })
@@ -546,10 +540,15 @@ describe('page', () => {
 
       const expectedActions = [
         {
-          type: '@@superglue/HANDLE_GRAFT',
+          type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page,
+            page: {
+              heading: {
+                cart: 'success',
+              },
+              savedAt: 1000,
+            },
           },
         },
       ]

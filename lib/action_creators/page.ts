@@ -9,9 +9,8 @@ import {
   saveResponse,
   GRAFTING_ERROR,
   GRAFTING_SUCCESS,
-  handleGraft,
   saveFragment,
-  handleFragmentGraft,
+  updateFragment,
 } from '../actions'
 import { remote } from './requests'
 import {
@@ -90,6 +89,25 @@ function addPlaceholdersToDeferredNodes(
   }, page)
 }
 
+function graftNode<T extends JSONMappable>(
+  target: T,
+  receivedNode: JSONMappable,
+  path: string
+): T {
+  if (!receivedNode) {
+    console.warn(
+      'There was no node returned in the response. Do you have the correct key path in your props_at?'
+    )
+    return target
+  }
+
+  if (!path) {
+    return target
+  }
+
+  return setIn(target, path, receivedNode)
+}
+
 /**
  * Save and process a rendered view from PropsTemplate. This is the primitive
  * function that `visit` and `remote` calls when it receives a page.
@@ -140,15 +158,36 @@ export function saveAndProcessPage(
       })
 
     if (nextPage.action === 'graft') {
-      if (typeof nextPage.fragmentContext === 'string') {
+      const { data: receivedNode, path, fragmentContext } = nextPage
+
+      if (typeof fragmentContext === 'string') {
+        const currentFragment = getState().fragments[fragmentContext]
+        if (!currentFragment) {
+          throw new Error(
+            `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
+          )
+        }
+
         dispatch(
-          handleFragmentGraft({
-            fragmentId: nextPage.fragmentContext,
-            response: nextPage,
+          updateFragment({
+            fragmentId: fragmentContext,
+            data: graftNode(currentFragment, receivedNode, path),
           })
         )
       } else {
-        dispatch(handleGraft({ pageKey, page: nextPage }))
+        const currentPage = getState().pages[pageKey]
+        if (!currentPage) {
+          throw new Error(
+            `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
+          )
+        }
+
+        dispatch(
+          saveResponse({
+            pageKey,
+            page: graftNode(currentPage, receivedNode, path),
+          })
+        )
       }
     } else if (nextPage.action === 'handleStreamResponse') {
       // We resolve the promise here because fragment responses

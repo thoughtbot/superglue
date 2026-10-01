@@ -3,7 +3,7 @@ import {
   FetchArgs,
   FlashState,
   PageKey,
-  GraftResponse,
+  Page,
   SaveResponse,
   JSONMappable,
   PageResponse,
@@ -20,29 +20,19 @@ export const GRAFTING_SUCCESS = '@@superglue/GRAFTING_SUCCESS'
  */
 export const resetStore = createAction('@@superglue/RESET')
 
+/**
+ * Saves a page response, or an already saved {@link Page} (e.g. after a
+ * graft). An already saved page keeps its `savedAt`.
+ */
 export const saveResponse = createAction(
   '@@superglue/SAVE_RESPONSE',
-  ({ pageKey, page }: { pageKey: string; page: SaveResponse }) => {
+  ({ pageKey, page }: { pageKey: string; page: SaveResponse | Page }) => {
     pageKey = urlToPageKey(pageKey)
 
     return {
       payload: {
         pageKey,
         page,
-      },
-    }
-  }
-)
-
-export const handleGraft = createAction(
-  '@@superglue/HANDLE_GRAFT',
-  ({ pageKey, page }: { pageKey: string; page: GraftResponse }) => {
-    pageKey = urlToPageKey(pageKey)
-
-    return {
-      payload: {
-        page,
-        pageKey,
       },
     }
   }
@@ -169,24 +159,6 @@ export const historyChange = createAction<{
 export const setActivePage = createAction<{
   pageKey: PageKey
 }>('@@superglue/SET_ACTIVE_PAGE')
-
-export const handleFragmentGraft = createAction(
-  '@@superglue/HANDLE_FRAGMENT_GRAFT',
-  ({
-    fragmentId,
-    response,
-  }: {
-    fragmentId: string
-    response: GraftResponse
-  }) => {
-    return {
-      payload: {
-        response,
-        fragmentId,
-      },
-    }
-  }
-)
 
 export const saveFragment = createAction(
   '@@superglue/SAVE_FRAGMENT',

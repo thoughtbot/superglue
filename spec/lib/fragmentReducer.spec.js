@@ -4,7 +4,6 @@ import {
   saveFragment,
   appendToFragment,
   prependToFragment,
-  handleFragmentGraft,
 } from '../../lib/actions'
 
 describe('reducers', () => {
@@ -357,56 +356,6 @@ describe('reducers', () => {
         expect(nextState).toEqual({
           posts: [{ title: 'No ID' }, { id: 1, title: 'First' }],
         })
-      })
-    })
-
-    describe('HANDLE_FRAGMENT_GRAFT', () => {
-      it('grafts data onto a fragment at the specified path', () => {
-        const prevState = {
-          userProfile: {
-            name: 'John',
-            settings: {
-              title: 'Dark Theme Preferences',
-            },
-          },
-        }
-
-        const action = handleFragmentGraft({
-          fragmentId: 'userProfile',
-          response: {
-            data: 'Light Theme Preferences',
-            path: 'settings.title',
-          },
-        })
-
-        const nextState = fragmentReducer(prevState, action)
-
-        expect(nextState).toEqual({
-          userProfile: {
-            name: 'John',
-            settings: {
-              title: 'Light Theme Preferences',
-            },
-          },
-        })
-      })
-
-      it('throws an error if fragment key does not exist', () => {
-        const prevState = {
-          posts: [{ id: 1 }],
-        }
-
-        const action = handleFragmentGraft({
-          fragmentId: 'nonexistent',
-          response: {
-            data: 'Updated Title',
-            path: 'title',
-          },
-        })
-
-        expect(() => fragmentReducer(prevState, action)).toThrow(
-          'Superglue was looking for nonexistent in your fragments, but could not find it.'
-        )
       })
     })
 

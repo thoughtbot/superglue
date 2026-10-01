@@ -1,76 +1,40 @@
-import { setIn, urlToPageKey } from '../utils'
+import { urlToPageKey } from '../utils'
 import type { Action } from '@reduxjs/toolkit'
 import {
   saveResponse,
-  handleGraft,
   copyPage,
   removePage,
   updateContent,
   resetStore,
 } from '../actions'
-import {
-  AllPages,
-  Page,
-  SaveResponse,
-  GraftResponse,
-  JSONMappable,
-} from '../types'
+import { AllPages, Page, SaveResponse } from '../types'
 
-function handleSaveResponse(
-  state: AllPages,
-  pageKey: string,
-  page: SaveResponse
-): AllPages {
-  state = { ...state }
+function toStoredPage(page: SaveResponse | Page): Page {
+  // An already saved page (e.g. after a graft) keeps its savedAt.
+  if ('savedAt' in page) {
+    return page
+  }
 
   // The fragments index describes the response, not the stored page, so it
   // is not kept once the response has been normalized.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { fragments, ...pageWithoutFragments } = page
-  const nextPage: Page = {
+
+  return {
     ...pageWithoutFragments,
     savedAt: Date.now(),
   }
-  state[pageKey] = nextPage
-
-  return state
 }
 
-export function graftNodeOntoTarget<T extends JSONMappable>(
-  state: T,
-  pageKey: string,
-  node: JSONMappable,
-  pathToNode: string
-): T {
-  if (!node) {
-    console.warn(
-      'There was no node returned in the response. Do you have the correct key path in your props_at?'
-    )
-    return state
-  }
-
-  if (!pathToNode || !pageKey) {
-    return state
-  }
-  const fullPathToNode = [pageKey, pathToNode].join('.')
-  return setIn(state, fullPathToNode, node)
-}
-
-function handleGraftResponse(
+function handleSaveResponse(
   state: AllPages,
   pageKey: string,
-  page: GraftResponse
+  page: SaveResponse | Page
 ): AllPages {
-  const currentPage = state[pageKey]
-  if (!currentPage) {
-    const error = new Error(
-      `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
-    )
-    throw error
+  return {
+    ...state,
+    [pageKey]: toStoredPage(page),
   }
-  const { data: receivedNode, path: pathToNode } = page
-
-  return graftNodeOntoTarget(state, pageKey, receivedNode, pathToNode)
 }
 
 export function pageReducer(state: AllPages = {}, action: Action): AllPages {
@@ -93,12 +57,6 @@ export function pageReducer(state: AllPages = {}, action: Action): AllPages {
     nextState[urlToPageKey(to)] = JSON.parse(JSON.stringify(nextState[from]))
 
     return nextState
-  }
-
-  if (handleGraft.match(action)) {
-    const { pageKey, page } = action.payload
-
-    return handleGraftResponse(state, pageKey, page)
   }
 
   if (saveResponse.match(action)) {

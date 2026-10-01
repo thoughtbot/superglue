@@ -3,27 +3,20 @@ import { pageReducer } from '../../lib/reducers'
 
 describe('page reducer', () => {
   describe('SUPERGLUE_HANDLE_GRAFT', () => {
-    describe('when receiving a page with fragments to append', () => {
-      it('pushes new fragments into the current pages empty fragment', () => {
+    describe('when receiving a page with fragments', () => {
+      it('does not store the received fragments index on the page', () => {
         const prevState = {
           '/foo': {
             data: {
               a: { b: { c: {} } },
             },
-            fragments: [],
           },
         }
 
         const receivedPage = {
-          data: {},
+          data: { title: 'header' },
           path: 'data.a.b.c',
-          fragments: [
-            {
-              type: 'header',
-              partial: 'header',
-              path: 'data.a.b.c',
-            },
-          ],
+          fragments: [{ id: 'header', path: 'data' }],
         }
 
         const nextState = pageReducer(prevState, {
@@ -37,152 +30,10 @@ describe('page reducer', () => {
         expect(nextState).toEqual({
           '/foo': {
             data: {
-              a: { b: { c: {} } },
+              a: { b: { c: { title: 'header' } } },
             },
-            fragments: [
-              {
-                type: 'header',
-                partial: 'header',
-                path: 'data.a.b.c',
-              },
-            ],
           },
         })
-      })
-
-      it('ignore duplicates when pushing a new fragment', () => {
-        const prevState = {
-          '/foo': {
-            data: {
-              a: { b: { c: {} } },
-            },
-            fragments: [
-              {
-                type: 'header',
-                partial: 'header',
-                path: 'data.a.b.c',
-              },
-            ],
-          },
-        }
-        const receivedPage = {
-          data: {},
-          path: 'data.a.b.c',
-          fragments: [
-            {
-              type: 'header',
-              partial: 'header',
-              path: 'data.a.b.c',
-            },
-          ],
-        }
-
-        const nextState = pageReducer(prevState, {
-          type: '@@superglue/HANDLE_GRAFT',
-          payload: {
-            pageKey: '/foo',
-            page: receivedPage,
-          },
-        })
-
-        expect(nextState).toEqual({
-          '/foo': {
-            data: {
-              a: { b: { c: {} } },
-            },
-            fragments: [
-              {
-                type: 'header',
-                partial: 'header',
-                path: 'data.a.b.c',
-              },
-            ],
-          },
-        })
-      })
-    })
-
-    describe('Updating fragments on the current page with the same name as the received page', () => {
-      it('does no additional update if there is no fragments in the current page', () => {
-        const prevState = {
-          '/foo': {
-            data: {
-              a: { b: { c: {} } },
-              d: { e: { f: {} } },
-            },
-            fragments: [],
-          },
-        }
-
-        const receivedPage = {
-          data: {},
-          path: 'data.d.e.f',
-          fragments: [
-            {
-              type: 'header',
-              partial: 'header',
-              path: 'data.d.e.f',
-            },
-          ],
-        }
-
-        const nextState = pageReducer(prevState, {
-          type: '@@superglue/HANDLE_GRAFT',
-          payload: {
-            pageKey: '/foo',
-            page: receivedPage,
-          },
-        })
-
-        expect(nextState).toEqual({
-          '/foo': {
-            data: {
-              a: { b: { c: {} } },
-              d: { e: { f: {} } },
-            },
-            fragments: [
-              {
-                type: 'header',
-                partial: 'header',
-                path: 'data.d.e.f',
-              },
-            ],
-          },
-        })
-      })
-
-      it('updates no fragment when there is no new fragment in the received graft', () => {
-        const prevState = {
-          '/foo': {
-            data: {
-              a: { b: { c: {} } },
-              d: { e: { f: {} } },
-            },
-            fragments: [
-              {
-                type: 'header',
-                partial: 'header',
-                path: 'data.d.e.f',
-              },
-            ],
-          },
-        }
-
-        const receivedPage = {
-          data: {},
-          path: 'data.a.b.c',
-          fragments: [],
-        }
-
-        const nextState = pageReducer(prevState, {
-          type: '@@superglue/HANDLE_GRAFT',
-          payload: {
-            pageKey: '/foo',
-            page: receivedPage,
-          },
-        })
-
-        expect(nextState).toEqual(nextState)
       })
     })
 
@@ -312,10 +163,10 @@ describe('page reducer', () => {
           data: {},
           csrfToken: 'token',
           assets: ['application-123.js'],
-          fragments: [],
           savedAt: expect.any(Number),
         })
       )
+      expect(nextState['/foo']).not.toHaveProperty('fragments')
     })
 
     it('does nothing when there are no prev fragments to use as placeholder', () => {
@@ -358,7 +209,6 @@ describe('page reducer', () => {
           },
         },
         defers: [{ url: '/foo?props_at=data.foo.bar', path: 'data.foo.bar' }],
-        fragments: [{ type: 'info', partial: 'info', path: 'data.foo.bar' }],
         savedAt: expect.any(Number),
       })
     })

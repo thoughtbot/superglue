@@ -12,7 +12,6 @@ import {
   AllPages,
   Page,
   SaveResponse,
-  FragmentPath,
   GraftResponse,
   JSONMappable,
 } from '../types'
@@ -24,49 +23,17 @@ function handleSaveResponse(
 ): AllPages {
   state = { ...state }
 
+  // The fragments index describes the response, not the stored page, so it
+  // is not kept once the response has been normalized.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { fragments, ...pageWithoutFragments } = page
   const nextPage: Page = {
-    ...page,
+    ...pageWithoutFragments,
     savedAt: Date.now(),
   }
   state[pageKey] = nextPage
 
   return state
-}
-
-export function appendReceivedFragmentsOntoPage(
-  state: AllPages,
-  pageKey: string,
-  receivedFragments: FragmentPath[]
-): AllPages {
-  if (!pageKey) {
-    return state
-  }
-
-  if (receivedFragments.length === 0) {
-    return state
-  }
-
-  const currentPage = state[pageKey]
-  const { fragments: prevFragments = [] } = currentPage
-  const nextFragments = [...prevFragments]
-  const existingKeys: Record<string, boolean> = {}
-  prevFragments.forEach((frag) => (existingKeys[frag.path] = true))
-
-  receivedFragments.forEach((frag) => {
-    if (!existingKeys[frag.path]) {
-      nextFragments.push(frag)
-    }
-  })
-
-  const nextPage = {
-    ...currentPage,
-    fragments: nextFragments,
-  }
-
-  const nextState = { ...state }
-  nextState[pageKey] = nextPage
-
-  return nextState
 }
 
 export function graftNodeOntoTarget<T extends JSONMappable>(
@@ -101,18 +68,9 @@ function handleGraftResponse(
     )
     throw error
   }
-  const {
-    data: receivedNode,
-    path: pathToNode,
-    fragments: receivedFragments = [],
-  } = page
+  const { data: receivedNode, path: pathToNode } = page
 
-  return [
-    (nextState: AllPages) =>
-      graftNodeOntoTarget(nextState, pageKey, receivedNode, pathToNode),
-    (nextState: AllPages) =>
-      appendReceivedFragmentsOntoPage(nextState, pageKey, receivedFragments),
-  ].reduce((memo, fn) => fn(memo), state)
+  return graftNodeOntoTarget(state, pageKey, receivedNode, pathToNode)
 }
 
 export function pageReducer(state: AllPages = {}, action: Action): AllPages {

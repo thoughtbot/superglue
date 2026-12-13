@@ -23,7 +23,7 @@ export const result = useContent<MyProps>()
 const tsxFixture = `
 import React from 'react'
 
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => void): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => void): T {
   if (validate) { validate({}) }
   return {} as T
 }
@@ -37,7 +37,7 @@ export function toFragmentRef(name: string): string {
 }
 
 export const MyComponent = () => {
-  const devSettings = useFragment<WidgetConfig, true>(toFragmentRef('devSettings'))
+  const devSettings = useFragment<WidgetConfig>(toFragmentRef('devSettings'))
   return <div>{devSettings.color}</div>
 }
 `
@@ -45,7 +45,7 @@ export const MyComponent = () => {
 const tsxTrailingCommaFixture = `
 import React from 'react'
 
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => void): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => void): T {
   if (validate) { validate({}) }
   return {} as T
 }
@@ -59,7 +59,7 @@ export function toFragmentRef(name: string): string {
 }
 
 export const MyComponent = () => {
-  const devSettings = useFragment<WidgetConfig, true>(
+  const devSettings = useFragment<WidgetConfig>(
     toFragmentRef('devSettings'),
   )
   return <div>{devSettings.color}</div>

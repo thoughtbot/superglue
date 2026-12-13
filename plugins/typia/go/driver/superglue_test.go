@@ -90,7 +90,7 @@ func TestTransformAST_UseContentAlreadyRewritten(t *testing.T) {
 }
 
 func TestTransformAST_UseFragmentAlreadyRewritten(t *testing.T) {
-	input := `const settings = useFragment<WidgetConfig, true>(fragmentRef, fn())`
+	input := `const settings = useFragment<WidgetConfig>(fragmentRef, fn())`
 
 	got := parseAndTransform(t, input)
 	if strings.Contains(got, "createValidate") {
@@ -153,10 +153,10 @@ const b = useContent<Bar>()`
 }
 
 func TestTransformAST_UseFragmentWithRef(t *testing.T) {
-	input := `const settings = useFragment<WidgetConfig, true>(fragmentRef)`
+	input := `const settings = useFragment<WidgetConfig>(fragmentRef)`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "useFragment<WidgetConfig, true>(fragmentRef, __superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>())") {
+	if !strings.Contains(got, "useFragment<WidgetConfig>(fragmentRef, __superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>())") {
 		t.Errorf("expected useFragment rewritten with a validator appended after ref:\n%s", got)
 	}
 	if !strings.Contains(got, "__superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>()") {
@@ -165,7 +165,7 @@ func TestTransformAST_UseFragmentWithRef(t *testing.T) {
 }
 
 func TestTransformAST_UseFragmentTrailingComma(t *testing.T) {
-	input := `const devSettings = useFragment<WidgetConfig, true>(
+	input := `const devSettings = useFragment<WidgetConfig>(
   toFragmentRef('devSettings'),
 )`
 
@@ -177,7 +177,7 @@ func TestTransformAST_UseFragmentTrailingComma(t *testing.T) {
 
 func TestTransformAST_MixedContentAndFragment(t *testing.T) {
 	input := `const content = useContent<MyProps>()
-const settings = useFragment<WidgetConfig, true>(fragmentRef)`
+const settings = useFragment<WidgetConfig>(fragmentRef)`
 
 	got := parseAndTransform(t, input)
 	if !strings.Contains(got, "__superglueTypia.createValidate<__superglueForValidation<MyProps>>()") {
@@ -220,7 +220,7 @@ export function MyComponent() {
 
 func TestTransformAST_UseFragmentInComponent(t *testing.T) {
 	input := `export function MyComponent() {
-  const devSettings = useFragment<WidgetConfig, true>(toFragmentRef('devSettings'))
+  const devSettings = useFragment<WidgetConfig>(toFragmentRef('devSettings'))
   return devSettings.color
 }`
 

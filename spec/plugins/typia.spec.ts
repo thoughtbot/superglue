@@ -70,7 +70,7 @@ export const result = useContent<MyProps>()
 `
 
 const useFragmentFixture = `
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => void): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => void): T {
   if (validate) { validate({}) }
   return {} as T
 }
@@ -84,13 +84,13 @@ export function toFragmentRef(name: string): string {
 }
 
 export const MyComponent = () => {
-  const devSettings = useFragment<WidgetConfig, true>(toFragmentRef('devSettings'))
+  const devSettings = useFragment<WidgetConfig>(toFragmentRef('devSettings'))
   return devSettings.color
 }
 `
 
 const trailingCommaFixture = `
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => void): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => void): T {
   if (validate) { validate({}) }
   return {} as T
 }
@@ -104,7 +104,7 @@ export function toFragmentRef(name: string): string {
 }
 
 export const MyComponent = () => {
-  const devSettings = useFragment<WidgetConfig, true>(
+  const devSettings = useFragment<WidgetConfig>(
     toFragmentRef('devSettings'),
   )
   return devSettings.color
@@ -117,7 +117,7 @@ export function useContent<T>(pageKey?: string, validate?: (data: unknown) => vo
   return undefined
 }
 
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => void): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => void): T {
   if (validate) { validate({}) }
   return {} as T
 }
@@ -131,7 +131,7 @@ interface WidgetConfig {
 }
 
 export const content = useContent<MyProps>()
-export const settings = useFragment<WidgetConfig, true>('ref')
+export const settings = useFragment<WidgetConfig>('ref')
 `
 
 function runTransform(
@@ -473,7 +473,7 @@ export const content = useContent<MyProps>()
 
   it('expands the validator injected into useFragment', () => {
     const code = compileWithTtsc(`
-export function useFragment<T, K extends boolean = false>(ref: string, validate?: (data: unknown) => unknown): T {
+export function useFragment<T>(ref: string, validate?: (data: unknown) => unknown): T {
   return {} as T
 }
 
@@ -481,7 +481,7 @@ interface WidgetConfig {
   color: string
 }
 
-export const settings = useFragment<WidgetConfig, true>('ref')
+export const settings = useFragment<WidgetConfig>('ref')
 `)
 
     expect(code).not.toContain('createValidate')

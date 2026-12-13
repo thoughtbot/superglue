@@ -5,17 +5,17 @@ import { createProxy } from '../utils/proxy'
 import { raiseOnInvalidContent } from '../utils/validation'
 
 /**
- * Converts a string ID to a typed FragmentRef.
+ * Converts a string ID to a typed FragmentRef. Include `undefined` in `T`
+ * when the fragment may not be in the store.
  *
  * @example
  * ```tsx
  * const author = useFragment(toFragmentRef<Author>("author_123"))
+ * const maybeAuthor = useFragment(toFragmentRef<Author | undefined>("author_123"))
  * ```
  */
-export function toFragmentRef<T, P extends boolean = false>(
-  id: string
-): FragmentRef<T, P> {
-  return { __ref: true, __id: id }
+export function toFragmentRef<T>(id: string): FragmentRef<T> {
+  return { __id: id }
 }
 
 /**
@@ -45,13 +45,13 @@ export function toFragmentRef<T, P extends boolean = false>(
  *
  * SlidingCart will update only if the fragment referenced by `cartRef` updates.
  *
- * @param fragmentRef - A typed fragment reference
+ * @param fragmentRef - A typed fragment reference, or `undefined`
  * @param validate - Optional validator. Checks the fragment whenever it
  *   changes and throws a `ContentValidationError` when validation fails. The
  *   typia and deepkit plugins inject this for you.
  * @template T - The data type being accessed
- * @template P - Whether the fragment is guaranteed to be present
- * @returns Reactive proxy to fragment data. Returns `T` if present, `T | undefined` otherwise.
+ * @returns Reactive proxy to fragment data. Returns `T | undefined` when the
+ * ref may be `undefined`, or when `T` includes `undefined`.
  *
  * @example
  * ```tsx
@@ -63,16 +63,28 @@ export function toFragmentRef<T, P extends boolean = false>(
  * const cart = useFragment(toFragmentRef<Cart>("cart_123"))
  * ```
  */
-export function useFragment<T, P extends boolean>(
-  fragmentRef: FragmentRef<T, P>,
+export function useFragment<T>(
+  fragmentRef: FragmentRef<T>,
   validate?: Validator
-): P extends true ? T : T | undefined {
+): T
+export function useFragment<T>(
+  fragmentRef: FragmentRef<T> | undefined,
+  validate?: Validator
+): T | undefined
+export function useFragment<T>(
+  fragmentRef: FragmentRef<T> | undefined,
+  validate?: Validator
+): T | undefined {
   const dependencies = useRef<Set<string>>(new Set())
 
   const fragmentId = fragmentRef?.__id
 
   const sourceData = useSelector((state: RootState) => {
-    return state.fragments[fragmentId]
+    if (fragmentId === undefined) {
+      return undefined
+    } else {
+      return state.fragments[fragmentId]
+    }
   })
 
   const trackedFragments = useSelector(
@@ -120,5 +132,5 @@ export function useFragment<T, P extends boolean>(
     return proxy
   }, [sourceData, trackedFragments])
 
-  return proxy as P extends true ? T : T | undefined
+  return proxy
 }

@@ -1,7 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux'
 import { Immer } from 'immer'
 import { updateFragment } from '../actions'
-import { RootState, FragmentRef, FragmentData } from '../types'
+import { RootState, FragmentData, FragmentDataOf } from '../types'
 import { Unproxy } from '../types'
 
 const immer = new Immer()
@@ -42,32 +42,17 @@ export function useUpdateFragment() {
   const fragments = useSelector((state: RootState) => state.fragments)
 
   /**
-   * Updates a fragment using a {@link FragmentRef} object.
+   * Updates a fragment, given a {@link FragmentRef} from unproxied content or
+   * a {@link Fragment} from proxied content.
    *
-   * @param fragmentRef - Fragment reference from unproxied content
+   * @param fragmentOrRef - The fragment, or a ref to it
    * @param updater - Immer draft function for mutating fragment data
    */
-  function setter<T, P extends boolean>(
-    fragmentRef: FragmentRef<T, P>,
-    updater: (draft: Unproxy<T>) => void
-  ): chainableUpdate
-
-  /**
-   * Updates a fragment using a {@link Fragment} object.
-   *
-   * @param fragment - Fragment object from proxied content
-   * @param updater - Immer draft function for mutating fragment data
-   */
-  function setter<T extends { __id: string }>(
-    fragment: T,
-    updater: (draft: Unproxy<Unpack<T>>) => void
-  ): chainableUpdate
-
-  function setter(
-    fragmentRefOrId: { __id: string } | FragmentRef<unknown, true>,
-    updater: (draft: any) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+  function setter<F extends { __id: string }>(
+    fragmentOrRef: F,
+    updater: (draft: Unproxy<FragmentDataOf<F>>) => void
   ): chainableUpdate {
-    const fragmentId = fragmentRefOrId.__id
+    const fragmentId = fragmentOrRef.__id
 
     const currentFragment = fragments[fragmentId]
 

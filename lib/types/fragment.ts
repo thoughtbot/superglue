@@ -29,8 +29,8 @@ import { JSONMappable } from './json'
  * @example Usage
  * ```tsx
  * type PageData = {
- *   cart: Fragment<'userCart', { items: Item[]; totalCost: number }, true>;
- *   user?: Fragment<'currentUser', { name: string; email: string }>; // Optional fragment
+ *   cart: Fragment<'userCart', { items: Item[]; totalCost: number }>;
+ *   user: Fragment<'currentUser', { name: string; email: string }> | undefined; // May be missing
  * }
  *
  * const content = useContent<PageData>()
@@ -43,54 +43,59 @@ import { JSONMappable } from './json'
  * // id types every fragment whose id matches it.
  * interface Post {
  *  title: string
- *  author: Fragment<`user_${number}`, Author, true>
- *  comments: Array<Fragment<`comment_${number}`, Comment, true>>
+ *  author: Fragment<`user_${number}`, Author>
+ *  comments: Array<Fragment<`comment_${number}`, Comment>>
  * }
  *
- * const page = useContent<{ post: Fragment<'post', Post, true> }>()
+ * const page = useContent<{ post: Fragment<'post', Post> }>()
  * ```
  *
  * @typeParam Id The fragment's id, as rendered by props_template. Use a
  * literal (`'userCart'`) or a template literal (`` `post_${number}` ``) to
  * type the fragment by its id; `string` leaves the id untyped.
  * @typeParam T The shape of the fragment's data.
- * @typeParam Present Indicates whether the fragment is guaranteed to be
- * present. It's possible that a fragment was deleted from the store due to
- * client side mutations. If you are sure that the fragment will ALWAYS be
- * present, set this to `true`, otherwise its `false` by default.
+ *
+ * A fragment can be deleted from the store by client side mutations. When it
+ * may be missing, say so in the type: `Fragment<Id, T> | undefined`.
  */
 
-export type Fragment<
-  Id extends string,
-  T,
-  Present = false
-> = Present extends true ? T & { __id: Id } : (T & { __id: Id }) | undefined
+export type Fragment<Id extends string, T> = T & { __id: Id }
 
 /**
  * The data of a fragment type, without the `__id` that marks it as one.
  */
 export type FragmentData<F> = F extends readonly (infer E)[]
   ? E[]
-  : Omit<F, '__id'>
+  : { [K in keyof F as K extends '__id' ? never : K]: F[K] }
+
+/** True when `T` is a {@link FragmentRef}, rather than a fragment's data */
+type IsFragmentRef<T> = typeof fragmentType extends keyof T ? true : false
+
+/**
+ * The data type of a fragment, given either the fragment or a
+ * {@link FragmentRef} to it.
+ */
+export type FragmentDataOf<F> = IsFragmentRef<F> extends true
+  ? F extends FragmentRef<infer T>
+    ? T
+    : never
+  : FragmentData<F>
 
 /**
  * Utility type for unproxy that converts Fragment types to fragment references.
  * This recursively processes objects and arrays to convert Fragment<T> to { __id: string }.
  *
- * Whether a fragment is always present is read from the type itself: a
- * `Fragment<Id, T, true>` has no `undefined` in it and becomes
- * `FragmentRef<T, true>`, while a `Fragment<Id, T>` includes `undefined` and
- * becomes `FragmentRef<T, false>`.
+ * A fragment that may be missing, `Fragment<Id, T> | undefined`, becomes a
+ * ref that may be missing, `FragmentRef<T> | undefined`.
  */
 export type Unproxy<T> = [Exclude<T, undefined>] extends [never]
   ? T
-  : [Exclude<T, undefined>] extends [FragmentRef<unknown, boolean>]
+  : IsFragmentRef<Exclude<T, undefined>> extends true
   ? T
   : [Exclude<T, undefined>] extends [{ __id: string }]
-  ? FragmentRef<
-      FragmentData<Exclude<T, undefined>>,
-      undefined extends T ? false : true
-    >
+  ?
+      | FragmentRef<FragmentData<Exclude<T, undefined>>>
+      | (undefined extends T ? undefined : never)
   : T extends (infer U)[]
   ? Unproxy<U>[]
   : T extends object
@@ -108,7 +113,7 @@ export type Unproxy<T> = [Exclude<T, undefined>] extends [never]
  */
 export type Unproxied<T> = T extends undefined | null
   ? T
-  : T extends FragmentRef<unknown, boolean>
+  : IsFragmentRef<T> extends true
   ? T
   : T extends { __id: string }
   ? Unproxy<FragmentData<T>>
@@ -130,18 +135,24 @@ export type ForValidation<T> = T extends readonly (infer E)[]
   : T
 
 /**
- * A FragmentRef is a reference to a Fragment.
+ * Type-only key that carries a {@link FragmentRef}'s data type. It never
+ * exists at runtime.
+ */
+declare const fragmentType: unique symbol
+
+/**
+ * A FragmentRef is a reference to a Fragment. At runtime it's only the id,
+ * `{ __id }`; `T` is the type of the fragment's data, carried in the type
+ * alone.
  *
  * @prop __id A user supplied string identifying the fragment. This is usually created using
  * [props_template](https://github.com/thoughtbot/props_template?tab=readme-ov-file#jsonfragments)
  * @interface
  */
 
-export type FragmentRef<T = unknown, Present extends boolean = false> = {
-  __ref: true
+export type FragmentRef<T = unknown> = {
   __id: string
-  __type?: T
-  __present?: Present
+  readonly [fragmentType]?: T
 }
 
 /**

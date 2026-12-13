@@ -220,7 +220,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useContent')
-    expect(code).toContain('__superglueTypia.createValidate<MyProps>()')
+    expect(code).toContain(
+      '__superglueTypia.createValidate<__superglueForValidation<MyProps>>()'
+    )
     // Should NOT contain the raw untransformed call
     expect(code).not.toContain('useContent<MyProps>()')
   })
@@ -232,7 +234,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useFragment')
-    expect(code).toContain('__superglueTypia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      '__superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>()'
+    )
   })
 
   it('handles trailing commas in useFragment calls', () => {
@@ -242,7 +246,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useFragment')
-    expect(code).toContain('__superglueTypia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      '__superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>()'
+    )
   })
 
   it('transforms both useContent and useFragment in the same file', () => {
@@ -252,8 +258,12 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('useContent')
     expect(code).toContain('useFragment')
-    expect(code).toContain('__superglueTypia.createValidate<MyProps>()')
-    expect(code).toContain('__superglueTypia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      '__superglueTypia.createValidate<__superglueForValidation<MyProps>>()'
+    )
+    expect(code).toContain(
+      '__superglueTypia.createValidate<__superglueForValidation<WidgetConfig>>()'
+    )
     // Should NOT contain raw untransformed calls
     expect(code).not.toContain('useContent<MyProps>()')
   })
@@ -477,6 +487,29 @@ export const settings = useFragment<WidgetConfig, true>('ref')
     expect(code).not.toContain('createValidate')
     expect(code).toContain('"string" === typeof input.color')
   }, 600_000)
+
+  it('expands the validator for a page with an array fragment', () => {
+    const code = compileWithTtsc(`
+export function useContent<T>(pageKey?: string, validate?: (data: unknown) => unknown): T | undefined {
+  return undefined
+}
+
+interface Post {
+  body: string
+}
+
+// An array fragment: an array with an __id, which typia can't validate as is
+interface PostsPage {
+  posts: Post[] & { __id: string }
+}
+
+export const content = useContent<PostsPage>()
+`)
+
+    expect(code).not.toContain('createValidate')
+    expect(code).toContain('Array.isArray(input.posts)')
+    expect(code).toContain('"string" === typeof input.body')
+  }, 600_000)
 })
 
 // The fixture hooks accept a validator as their second argument, like the
@@ -515,5 +548,28 @@ export const content = useContent<PageProps>()
 
     expect(code).not.toContain('createValidate')
     expect(code).toContain('"string" === typeof input.greeting')
+  }, 600_000)
+
+  it('expands the validator for a page with an array fragment', async () => {
+    const code = await transformWithUnplugin(`
+export function useContent<T>(pageKey?: string, validate?: (data: unknown) => unknown): T | undefined {
+  return undefined
+}
+
+interface Post {
+  body: string
+}
+
+// An array fragment: an array with an __id, which typia can't validate as is
+interface PostsPage {
+  posts: Post[] & { __id: string }
+}
+
+export const content = useContent<PostsPage>()
+`)
+
+    expect(code).not.toContain('createValidate')
+    expect(code).toContain('Array.isArray(input.posts)')
+    expect(code).toContain('"string" === typeof input.body')
   }, 600_000)
 })

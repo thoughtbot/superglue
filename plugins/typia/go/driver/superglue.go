@@ -7,8 +7,9 @@
 // Typia only expands calls the checker resolves to typia's declarations, so
 // two things keep the injected call resolvable:
 //
-//   - SourcePreamble prepends an import of typia to every file before
-//     parsing, so the injected callee refers to a real, checked binding.
+//   - SourcePreamble prepends an import of typia (and the ForValidation
+//     type the validator checks) to every file before parsing, so the
+//     injected callee and type argument refer to real, checked bindings.
 //   - ApplyProgram mutates each hook call in place rather than rebuilding
 //     its ancestors, so the injected nodes hang off the original, bound
 //     parse tree the checker resolves names through.
@@ -30,6 +31,18 @@ import (
 // matches on the import's module specifier, not the binding's name.
 const TypiaBinding = "__superglueTypia"
 
+// ForValidationBinding is the type the preamble declares for the injected
+// validator to check: the page type with `__id` dropped from array
+// fragments. An array fragment is typed `T[] & { __id }`, an array with a
+// property, which typia can't build a validator for. It mirrors
+// ForValidation in lib/types/fragment.ts, declared in the file itself so it
+// resolves without importing @thoughtbot/superglue.
+const ForValidationBinding = "__superglueForValidation"
+
+const forValidationDeclaration = "type " + ForValidationBinding + "<T> = " +
+	"T extends readonly (infer E)[] ? " + ForValidationBinding + "<E>[] : " +
+	"T extends object ? { [K in keyof T]: " + ForValidationBinding + "<T[K]> } : T;"
+
 func init() {
 	driver.RegisterPlugin(supergluePlugin{})
 }
@@ -38,10 +51,11 @@ type supergluePlugin struct{}
 
 var factory = shimast.NewNodeFactory(shimast.NodeFactoryHooks{})
 
-// SourcePreamble adds the typia import to every file. Files without hooks
-// never reference it, so import elision drops it from their output.
+// SourcePreamble adds the typia import and the ForValidation type to every
+// file, on one line. Files without hooks never reference them, so import
+// elision drops the import and the type erases from their output.
 func (supergluePlugin) SourcePreamble(_ driver.PluginContext) (string, error) {
-	return "import " + TypiaBinding + " from \"typia\";\n", nil
+	return "import " + TypiaBinding + " from \"typia\"; " + forValidationDeclaration + "\n", nil
 }
 
 func (supergluePlugin) ApplyProgram(prog *driver.Program, _ driver.PluginContext) error {
@@ -108,10 +122,19 @@ func rewriteHookCall(
 	callee := f.NewPropertyAccessExpression(f.NewIdentifier(TypiaBinding), nil, f.NewIdentifier("createValidate"), shimast.NodeFlagsNone)
 	callee.Loc = expr.Loc
 
-	// Build: __superglueTypia.createValidate<T>()
+	// Validate __superglueForValidation<T> instead of T, so array fragments
+	// don't fail typia's build. Like the callee, it borrows a position: the
+	// type argument's.
+	validationType := f.NewTypeReferenceNode(
+		f.NewIdentifier(ForValidationBinding),
+		f.NewNodeList([]*shimast.Node{typeArgNode}),
+	)
+	validationType.Loc = typeArgNode.Loc
+
+	// Build: __superglueTypia.createValidate<__superglueForValidation<T>>()
 	validateExpr := f.NewCallExpression(
 		callee,
-		nil, f.NewNodeList([]*shimast.Node{typeArgNode}), f.NewNodeList([]*shimast.Node{}), shimast.NodeFlagsNone)
+		nil, f.NewNodeList([]*shimast.Node{validationType}), f.NewNodeList([]*shimast.Node{}), shimast.NodeFlagsNone)
 
 	var args []*shimast.Node
 	if call.Arguments != nil && len(call.Arguments.Nodes) > 0 {

@@ -115,6 +115,21 @@ export type Unproxied<T> = T extends undefined | null
   : Unproxy<T>
 
 /**
+ * The type the typia plugin validates page data against, in place of the
+ * page type itself.
+ *
+ * It's the page type with `__id` dropped from array fragments. An array
+ * fragment is typed `T[] & { __id }`, an array with a property, which typia
+ * refuses to build a validator for. Object fragments keep their `__id`, so
+ * their ids are still checked.
+ */
+export type ForValidation<T> = T extends readonly (infer E)[]
+  ? ForValidation<E>[]
+  : T extends object
+  ? { [K in keyof T]: ForValidation<T[K]> }
+  : T
+
+/**
  * A FragmentRef is a reference to a Fragment.
  *
  * @prop __id A user supplied string identifying the fragment. This is usually created using

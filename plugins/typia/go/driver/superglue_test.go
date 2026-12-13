@@ -73,7 +73,7 @@ const b = useContent<MyProps>()`
 	if !strings.Contains(got, "useState<number>(0)") {
 		t.Errorf("useState should not be modified:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("useContent should be rewritten:\n%s", got)
 	}
 }
@@ -111,7 +111,7 @@ const content = useContent<MyProps>()`
 	if !strings.Contains(got, "useContent<MyProps>(undefined, { validate:") {
 		t.Errorf("expected rewritten useContent call with validate option:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("expected typia.createValidate call:\n%s", got)
 	}
 }
@@ -123,7 +123,7 @@ func TestTransformAST_WithExistingArg(t *testing.T) {
 	if !strings.Contains(got, "useContent<MyProps>(initialValue, { validate:") {
 		t.Errorf("expected rewritten useContent call with preserved first arg:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("expected typia.createValidate inside wrapper:\n%s", got)
 	}
 }
@@ -135,7 +135,7 @@ func TestTransformAST_WithPageKey(t *testing.T) {
 	if !strings.Contains(got, `useContent<MyProps>("/posts", { validate:`) {
 		t.Errorf("expected pageKey preserved as first arg:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("expected typia.createValidate inside wrapper:\n%s", got)
 	}
 }
@@ -145,10 +145,10 @@ func TestTransformAST_MultipleCallsInFile(t *testing.T) {
 const b = useContent<Bar>()`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<Foo>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<Foo>>()") {
 		t.Errorf("expected first call rewritten with Foo validator:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<Bar>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<Bar>>()") {
 		t.Errorf("expected second call rewritten with Bar validator:\n%s", got)
 	}
 }
@@ -160,7 +160,7 @@ func TestTransformAST_UseFragmentWithRef(t *testing.T) {
 	if !strings.Contains(got, "useFragment<WidgetConfig, true>(fragmentRef, { validate:") {
 		t.Errorf("expected useFragment rewritten with validate appended after ref:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<WidgetConfig>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<WidgetConfig>>()") {
 		t.Errorf("expected typia.createValidate inside wrapper:\n%s", got)
 	}
 }
@@ -171,7 +171,7 @@ func TestTransformAST_UseFragmentTrailingComma(t *testing.T) {
 )`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<WidgetConfig>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<WidgetConfig>>()") {
 		t.Errorf("trailing comma useFragment should be rewritten:\n%s", got)
 	}
 }
@@ -181,10 +181,10 @@ func TestTransformAST_MixedContentAndFragment(t *testing.T) {
 const settings = useFragment<WidgetConfig, true>(fragmentRef)`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("useContent should be rewritten with MyProps validator:\n%s", got)
 	}
-	if !strings.Contains(got, "typia.createValidate<WidgetConfig>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<WidgetConfig>>()") {
 		t.Errorf("useFragment should be rewritten with WidgetConfig validator:\n%s", got)
 	}
 }
@@ -205,7 +205,7 @@ export function MyComponent() {
 }`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("expected rewritten useContent call:\n%s", got)
 	}
 	if !strings.Contains(got, `"@lib/content"`) {
@@ -226,7 +226,7 @@ func TestTransformAST_UseFragmentInComponent(t *testing.T) {
 }`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<WidgetConfig>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<WidgetConfig>>()") {
 		t.Errorf("useFragment inside component should be rewritten:\n%s", got)
 	}
 	if !strings.Contains(got, "devSettings.color") {
@@ -248,7 +248,7 @@ interface MyProps {
 export const result = useContent<MyProps>()`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("useContent call should be rewritten:\n%s", got)
 	}
 }
@@ -261,7 +261,7 @@ func TestTransformAST_MultiPropertyInterface(t *testing.T) {
 const result = useContent<MyProps>()`
 
 	got := parseAndTransform(t, input)
-	if !strings.Contains(got, "typia.createValidate<MyProps>()") {
+	if !strings.Contains(got, "typia.createValidate<import(\"@thoughtbot/superglue\").ForValidation<MyProps>>()") {
 		t.Errorf("multi-property interface useContent should be rewritten:\n%s", got)
 	}
 	if !strings.Contains(got, "title: string") {
@@ -269,5 +269,19 @@ const result = useContent<MyProps>()`
 	}
 	if !strings.Contains(got, "count: number") {
 		t.Errorf("interface properties should be preserved:\n%s", got)
+	}
+}
+
+func TestTransformAST_ValidatesTheValidationView(t *testing.T) {
+	input := `const content = useContent<PostsPage>()`
+
+	got := parseAndTransform(t, input)
+	// Validating ForValidation<T> instead of T keeps array fragments, typed
+	// T[] & { __id }, from failing typia's build.
+	if !strings.Contains(got, `typia.createValidate<import("@thoughtbot/superglue").ForValidation<PostsPage>>()`) {
+		t.Errorf("expected the validator to wrap the type in ForValidation:\n%s", got)
+	}
+	if !strings.Contains(got, "useContent<PostsPage>(undefined, { validate:") {
+		t.Errorf("expected the hook to keep its own type argument:\n%s", got)
 	}
 }

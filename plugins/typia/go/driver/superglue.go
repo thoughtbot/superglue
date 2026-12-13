@@ -96,11 +96,23 @@ func rewriteHookCall(
 
 	typeArgNode := call.TypeArguments.Nodes[0]
 
-	// Emit typia.createValidate<T>() — typia's own plugin will transform
-	// this into inline validation code during the same build.
+	// Validate import("@thoughtbot/superglue").ForValidation<T> instead of
+	// T. An array fragment is typed T[] & { __id }, an intersection typia
+	// can't build a validator for; ForValidation drops __id from arrays.
+	// The inline import type means the user's file needs no new import.
+	validationType := f.NewImportTypeNode(
+		false,
+		f.NewLiteralTypeNode(f.NewStringLiteral("@thoughtbot/superglue", shimast.TokenFlagsNone)),
+		nil,
+		f.NewIdentifier("ForValidation"),
+		f.NewNodeList([]*shimast.Node{typeArgNode}),
+	)
+
+	// Emit typia.createValidate<ForValidation<T>>() — typia's own plugin
+	// will transform this into inline validation code during the same build.
 	validateExpr := f.NewCallExpression(
 		f.NewPropertyAccessExpression(f.NewIdentifier("typia"), nil, f.NewIdentifier("createValidate"), shimast.NodeFlagsNone),
-		nil, f.NewNodeList([]*shimast.Node{typeArgNode}), f.NewNodeList([]*shimast.Node{}), shimast.NodeFlagsNone)
+		nil, f.NewNodeList([]*shimast.Node{validationType}), f.NewNodeList([]*shimast.Node{}), shimast.NodeFlagsNone)
 
 	// Build: { validate: typia.createValidate<T>() }
 	optionsObj := f.NewObjectLiteralExpression(

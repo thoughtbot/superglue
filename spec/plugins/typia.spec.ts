@@ -209,7 +209,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useContent')
-    expect(code).toContain('typia.createValidate<MyProps>()')
+    expect(code).toContain(
+      'typia.createValidate<import("@thoughtbot/superglue").ForValidation<MyProps>>()'
+    )
     // Should NOT contain the raw untransformed call
     expect(code).not.toContain('useContent<MyProps>()')
   })
@@ -221,7 +223,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useFragment')
-    expect(code).toContain('typia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      'typia.createValidate<import("@thoughtbot/superglue").ForValidation<WidgetConfig>>()'
+    )
   })
 
   it('handles trailing commas in useFragment calls', () => {
@@ -231,7 +235,9 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('validate')
     expect(code).toContain('useFragment')
-    expect(code).toContain('typia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      'typia.createValidate<import("@thoughtbot/superglue").ForValidation<WidgetConfig>>()'
+    )
   })
 
   it('transforms both useContent and useFragment in the same file', () => {
@@ -241,8 +247,12 @@ describe('typia ttsc plugin integration', () => {
     expect(code).toBeDefined()
     expect(code).toContain('useContent')
     expect(code).toContain('useFragment')
-    expect(code).toContain('typia.createValidate<MyProps>()')
-    expect(code).toContain('typia.createValidate<WidgetConfig>()')
+    expect(code).toContain(
+      'typia.createValidate<import("@thoughtbot/superglue").ForValidation<MyProps>>()'
+    )
+    expect(code).toContain(
+      'typia.createValidate<import("@thoughtbot/superglue").ForValidation<WidgetConfig>>()'
+    )
     // Should NOT contain raw untransformed calls
     expect(code).not.toContain('useContent<MyProps>()')
   })

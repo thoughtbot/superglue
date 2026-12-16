@@ -1,6 +1,6 @@
 import { ThunkAction } from 'redux-thunk'
 import { Action } from '@reduxjs/toolkit'
-import { setIn, getIn } from '../utils'
+import { normalizeResponse } from '../utils'
 import { appendToFragment, prependToFragment, updateFragment } from '../actions'
 import {
   JSONMappable,
@@ -128,19 +128,10 @@ export const handleStreamMessage = (rawMessage: string): StreamHandleThunk => {
   return (dispatch) => {
     const message = JSON.parse(rawMessage) as StreamMessage
 
-    let nextMessage = message
+    const { normalized: nextMessage, fragments } = normalizeResponse(message)
 
-    message.fragments.reverse().forEach((fragment) => {
-      const { id, path } = fragment
-      const node = getIn(nextMessage as JSONMappable, path) as JSONMappable
-      nextMessage = setIn(nextMessage, path, { __id: id })
-
-      dispatch(
-        updateFragment({
-          fragmentId: id,
-          data: node,
-        })
-      )
+    Object.entries(fragments).forEach(([fragmentId, data]) => {
+      dispatch(updateFragment({ fragmentId, data }))
     })
 
     if (nextMessage.action === 'handleStreamMessage') {
@@ -175,19 +166,10 @@ export const handleStreamResponse = (
   response: StreamResponse
 ): StreamHandleThunk => {
   return (dispatch) => {
-    let nextResponse = response
+    const { normalized: nextResponse, fragments } = normalizeResponse(response)
 
-    nextResponse.fragments.reverse().forEach((fragment) => {
-      const { id, path } = fragment
-      const node = getIn(nextResponse as JSONMappable, path) as JSONMappable
-      nextResponse = setIn(nextResponse, path, { __id: id })
-
-      dispatch(
-        updateFragment({
-          fragmentId: id,
-          data: node,
-        })
-      )
+    Object.entries(fragments).forEach(([fragmentId, data]) => {
+      dispatch(updateFragment({ fragmentId, data }))
     })
 
     nextResponse.data.forEach((message) => {

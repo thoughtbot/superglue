@@ -1,4 +1,11 @@
-import { urlToPageKey, getIn, setIn, propsAtParam } from '../utils'
+import {
+  urlToPageKey,
+  getIn,
+  setIn,
+  propsAtParam,
+  isFragmentRef,
+  normalizeResponse,
+} from '../utils'
 import {
   saveResponse,
   GRAFTING_ERROR,
@@ -66,14 +73,6 @@ function fetchDeferments(
   }
 }
 
-function isFragmentRef(node: unknown): node is { __id: string } {
-  return (
-    !!node &&
-    typeof node === 'object' &&
-    typeof (node as { __id?: unknown }).__id === 'string'
-  )
-}
-
 /**
  * Looks up `path` on the stored page, following fragment refs along the way,
  * and returns the node normalized: a fragment becomes a `{ __id }` ref, and
@@ -128,34 +127,6 @@ function graftNode<T extends JSONMappable>(
   }
 
   return setIn(target, path, receivedNode)
-}
-
-/**
- * Replaces each fragment in the response with a `{ __id }` ref, and returns
- * the normalized response with each fragment's data in `fragments`, keyed by
- * id. Inner fragments come later in the index, so reversing visits them
- * first, and an outer fragment's data then holds refs to its inner fragments.
- */
-function normalizeResponse<T extends SaveResponse | GraftResponse>(
-  response: T
-): { normalized: T; fragments: AllFragments } {
-  const fragments: AllFragments = {}
-  let normalized = response
-
-  response.fragments
-    .slice()
-    .reverse()
-    .forEach(({ id, path }) => {
-      const node = getIn(normalized, path) as JSONMappable | undefined
-      const nodeIsAlreadyARef = isFragmentRef(node)
-
-      if (node && !nodeIsAlreadyARef) {
-        fragments[id] = node
-        normalized = setIn(normalized, path, { __id: id })
-      }
-    })
-
-  return { normalized, fragments }
 }
 
 /** A stored page with every fragment in the store */

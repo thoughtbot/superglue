@@ -2,6 +2,7 @@ import { configureStore } from '@reduxjs/toolkit'
 import { rootReducer } from '../../lib/reducers'
 
 import { StreamActions } from '../../lib/hooks/useStreamSource'
+import { handleStreamResponse } from '../../lib/action_creators/stream'
 import { describe, expect, it } from 'vitest'
 
 const buildStore = (preloadedState) => {
@@ -229,6 +230,57 @@ describe('Stream Actions', () => {
             header: { __id: 'header' },
           },
         ],
+      })
+    })
+
+    it('skips a fragment whose node is missing from the message', () => {
+      const store = buildStore({
+        fragments: { posts: [] },
+        superglue: { currentPageKey: '/posts' },
+      })
+      const actions = new StreamActions({ store })
+
+      actions.handle(
+        JSON.stringify({
+          action: 'handleStreamMessage',
+          handler: 'append',
+          fragmentIds: ['posts'],
+          data: { title: 'hello' },
+          options: {},
+          fragments: [{ id: 'missing', path: 'data.nothing' }],
+        })
+      )
+
+      expect(store.getState().fragments).not.toHaveProperty('missing')
+    })
+
+    it('leaves the order of a stream response fragments index alone', () => {
+      const store = buildStore({
+        fragments: { posts: [] },
+        superglue: { currentPageKey: '/posts' },
+      })
+      const fragments = [
+        { id: 'header', path: 'data.0.data.header' },
+        { id: 'user', path: 'data.0.data.header.avatar' },
+      ]
+      const response = {
+        action: 'handleStreamResponse',
+        data: [
+          {
+            handler: 'append',
+            fragmentIds: ['posts'],
+            data: { header: { avatar: { name: 'John Smith' } } },
+            options: {},
+          },
+        ],
+        fragments,
+      }
+
+      store.dispatch(handleStreamResponse(response))
+
+      expect(response.fragments.map(({ id }) => id)).toEqual(['header', 'user'])
+      expect(store.getState().fragments.header).toEqual({
+        avatar: { __id: 'user' },
       })
     })
   })

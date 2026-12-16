@@ -15,13 +15,14 @@ function toStoredPage(page: SaveResponse | Page): Page {
     return page
   }
 
-  // The fragments index describes the response, not the stored page, so it
-  // is not kept once the response has been normalized.
+  // The fragments index and defers describe the response, not the stored
+  // page: the index is used to normalize it, and defers to fetch deferred
+  // nodes and keep placeholders, so neither is kept once it's saved.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { fragments, ...pageWithoutFragments } = page
+  const { fragments, defers, ...storedPage } = page
 
   return {
-    ...pageWithoutFragments,
+    ...storedPage,
     savedAt: Date.now(),
   }
 }

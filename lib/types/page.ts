@@ -138,9 +138,12 @@ export type SaveResponse<T = JSONMappable> = {
 
 /**
  * A Page is a SaveResponse that's been saved to the store. The response's
- * `fragments` index is only used to normalize the response and is not stored.
+ * `fragments` index and `defers` describe the response, and are not stored.
  */
-export type Page<T = JSONMappable> = Omit<SaveResponse<T>, 'fragments'> & {
+export type Page<T = JSONMappable> = Omit<
+  SaveResponse<T>,
+  'fragments' | 'defers'
+> & {
   savedAt: number
 }
 

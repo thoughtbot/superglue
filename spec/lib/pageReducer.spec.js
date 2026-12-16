@@ -14,6 +14,7 @@ describe('page reducer', () => {
             csrfToken: 'token',
             assets: ['application-123.js'],
             fragments: [],
+            defers: [{ url: '/foo?props_at=data.bar', path: 'data.bar' }],
           },
         },
       })
@@ -27,6 +28,7 @@ describe('page reducer', () => {
         })
       )
       expect(nextState['/foo']).not.toHaveProperty('fragments')
+      expect(nextState['/foo']).not.toHaveProperty('defers')
     })
 
     it('keeps savedAt when saving an already saved page', () => {
@@ -87,7 +89,6 @@ describe('page reducer', () => {
             bar: {},
           },
         },
-        defers: [{ url: '/foo?props_at=data.foo.bar', path: 'data.foo.bar' }],
         savedAt: expect.any(Number),
       })
     })

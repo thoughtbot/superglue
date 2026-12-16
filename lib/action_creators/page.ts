@@ -1,10 +1,4 @@
-import {
-  urlToPageKey,
-  getIn,
-  setIn,
-  propsAtParam,
-  dangerouslyEachIn,
-} from '../utils'
+import { urlToPageKey, getIn, setIn, propsAtParam } from '../utils'
 import {
   saveResponse,
   GRAFTING_ERROR,
@@ -20,6 +14,7 @@ import {
   PageResponse,
   Page,
   BeforeSave,
+  BeforeSavePage,
   AllFragments,
   GraftResponse,
   SaveResponse,
@@ -136,177 +131,176 @@ function graftNode<T extends JSONMappable>(
 }
 
 /**
+ * Replaces each fragment in the response with a `{ __id }` ref, and returns
+ * the normalized response with each fragment's data in `fragments`, keyed by
+ * id. Inner fragments come later in the index, so reversing visits them
+ * first, and an outer fragment's data then holds refs to its inner fragments.
+ */
+function normalizeResponse<T extends SaveResponse | GraftResponse>(
+  response: T
+): { normalized: T; fragments: AllFragments } {
+  const fragments: AllFragments = {}
+  let normalized = response
+
+  response.fragments
+    .slice()
+    .reverse()
+    .forEach(({ id, path }) => {
+      const node = getIn(normalized, path) as JSONMappable | undefined
+      const nodeIsAlreadyARef = isFragmentRef(node)
+
+      if (node && !nodeIsAlreadyARef) {
+        fragments[id] = node
+        normalized = setIn(normalized, path, { __id: id })
+      }
+    })
+
+  return { normalized, fragments }
+}
+
+/** A stored page with every fragment in the store */
+type StoredPage = Page & { fragments: AllFragments }
+
+/** A page about to be saved, with the fragments this save writes */
+type PageWithFragments = (Omit<SaveResponse, 'fragments'> | Page) & {
+  fragments: AllFragments
+}
+
+/**
+ * Given what's stored (`prevPage`) and a response, prepares what comes next: the
+ * page to save with the fragments this save writes. Throws, before anything
+ * is saved, when a graft has nowhere to land.
+ */
+function prepare(
+  prevPage: StoredPage | undefined,
+  response: SaveResponse | GraftResponse,
+  pageKey: string
+): PageWithFragments {
+  const responseWithPlaceholders =
+    response.action === 'savePage' && prevPage
+      ? addPlaceholdersToDeferredNodes(prevPage, prevPage.fragments, response)
+      : response
+
+  const { normalized, fragments: receivedFragments } = normalizeResponse(
+    responseWithPlaceholders
+  )
+
+  if (normalized.action !== 'graft') {
+    return { ...normalized, fragments: receivedFragments }
+  } else if (typeof normalized.fragmentContext === 'string') {
+    const { data: receivedNode, path, fragmentContext } = normalized
+
+    if (!prevPage) {
+      throw new Error(
+        `Superglue was looking for ${pageKey} in your state to graft into ${fragmentContext}, but could not find it. The page may have been removed while the request was in flight.`
+      )
+    }
+
+    const currentFragment =
+      receivedFragments[fragmentContext] ?? prevPage.fragments[fragmentContext]
+
+    if (!currentFragment) {
+      throw new Error(
+        `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
+      )
+    }
+
+    return {
+      ...prevPage,
+      fragments: {
+        ...receivedFragments,
+        [fragmentContext]: graftNode(currentFragment, receivedNode, path),
+      },
+    }
+  } else {
+    const { data: receivedNode, path } = normalized
+
+    if (!prevPage) {
+      throw new Error(
+        `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
+      )
+    }
+
+    return {
+      ...graftNode(prevPage, receivedNode, path),
+      fragments: receivedFragments,
+    }
+  }
+}
+
+/**
  * Save and process a rendered view from PropsTemplate. This is the primitive
  * function that `visit` and `remote` calls when it receives a page.
  *
  * If you render a page outside the normal request response cycle, e.g,
  * websocket, you can use this function to save the payload.
+ *
+ * Pass `beforeSave` to change what gets saved. See {@link BeforeSave}.
  */
 export function saveAndProcessPage(
   pageKey: string,
-  page: PageResponse
+  page: PageResponse,
+  // A beforeSave typed for any page can be passed in.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  { beforeSave }: { beforeSave?: BeforeSave<any> } = {}
 ): SaveAndProcessPageThunk {
   return (dispatch, getState) => {
     pageKey = urlToPageKey(pageKey)
 
     if (page.action === 'handleStreamResponse') {
+      dispatch(handleStreamResponse(page))
       // Stream responses normalize their own fragments. We resolve the
       // promise here because fragment responses have deferment disabled.
-      dispatch(handleStreamResponse(page))
       return Promise.resolve()
     }
 
-    let nextPage: SaveResponse | GraftResponse = page
-
     const state = getState()
-    if (page.action === 'savePage' && state.pages[pageKey]) {
-      nextPage = addPlaceholdersToDeferredNodes(
-        state.pages[pageKey],
-        state.fragments,
-        nextPage
-      )
-    }
+    const storedPage = state.pages[pageKey]
 
-    // Collect the received fragments first, and save them only once the
-    // response is known to have somewhere to go.
-    const receivedFragments = new Map<string, JSONMappable>()
+    // prevPage is what's stored, nextPage is what this response brings, and
+    // beforeSave, when given, decides the data and fragments that are saved.
+    // It only sees each page's data and fragments, and gets a copy of
+    // nextPage's, which hold stored data it must not mutate.
+    const prevPage = storedPage && { ...storedPage, fragments: state.fragments }
+    const nextPage = prepare(prevPage, page, pageKey)
 
-    page.fragments
-      .slice()
-      .reverse()
-      .forEach((fragment) => {
-        const { id, path } = fragment
-        const node = getIn(nextPage, path) as JSONMappable | undefined
-
-        if (node && !(typeof node === 'object' && '__id' in node)) {
-          nextPage = setIn(nextPage, path, { __id: id })
-          receivedFragments.set(id, node)
-        }
-      })
-
-    const saveReceivedFragments = () => {
-      receivedFragments.forEach((data, fragmentId) => {
-        dispatch(saveFragment({ fragmentId, data, pageKey }))
-      })
-    }
-
-    if (nextPage.action === 'graft') {
-      const { data: receivedNode, path, fragmentContext } = nextPage
-
-      if (typeof fragmentContext === 'string') {
-        const currentPage = getState().pages[pageKey]
-        if (!currentPage) {
-          throw new Error(
-            `Superglue was looking for ${pageKey} in your state to graft into ${fragmentContext}, but could not find it. The page may have been removed while the request was in flight.`
+    const contentToSave: BeforeSavePage = beforeSave
+      ? beforeSave(
+          prevPage && { data: prevPage.data, fragments: prevPage.fragments },
+          JSON.parse(
+            JSON.stringify({
+              data: nextPage.data,
+              fragments: nextPage.fragments,
+            })
           )
-        }
-
-        const currentFragment = receivedFragments.has(fragmentContext)
-          ? receivedFragments.get(fragmentContext)
-          : getState().fragments[fragmentContext]
-        if (!currentFragment) {
-          throw new Error(
-            `Superglue was looking for ${fragmentContext} in your fragments, but could not find it.`
-          )
-        }
-
-        // Saved with saveFragment, like received fragments, so page eviction
-        // tracks it for this page; updateFragment is left to apps.
-        saveReceivedFragments()
-        dispatch(
-          saveFragment({
-            fragmentId: fragmentContext,
-            data: graftNode(currentFragment, receivedNode, path),
-            pageKey,
-          })
         )
-      } else {
-        const currentPage = getState().pages[pageKey]
-        if (!currentPage) {
-          throw new Error(
-            `Superglue was looking for ${pageKey} in your state, but could not find it in your mapping. Did you forget to pass in a valid pageKey to this.props.remote or this.props.visit?`
-          )
-        }
+      : nextPage
 
-        saveReceivedFragments()
-        dispatch(
-          saveResponse({
-            pageKey,
-            page: graftNode(currentPage, receivedNode, path),
-          })
-        )
-      }
-    } else {
-      saveReceivedFragments()
-      dispatch(saveResponse({ pageKey, page: nextPage }))
-    }
+    // Fragments are saved with saveFragment, so page eviction tracks them for
+    // this page; updateFragment is left to apps. The page keeps everything
+    // but its data from the response.
+    Object.entries(contentToSave.fragments).forEach(([fragmentId, data]) => {
+      dispatch(saveFragment({ fragmentId, data, pageKey }))
+    })
+
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { fragments, ...pageWithoutFragments } = nextPage
+    dispatch(
+      saveResponse({
+        pageKey,
+        page: { ...pageWithoutFragments, data: contentToSave.data } as
+          | SaveResponse
+          | Page,
+      })
+    )
 
     const hasFetch = typeof fetch != 'undefined'
     if (hasFetch) {
-      return dispatch(fetchDeferments(pageKey, nextPage.defers)).then(() =>
+      return dispatch(fetchDeferments(pageKey, page.defers)).then(() =>
         Promise.resolve()
       )
     } else {
       return Promise.resolve()
     }
   }
-}
-
-export function preparePageForSave<T extends JSONMappable = JSONMappable>(
-  nextPage: GraftResponse<T> | SaveResponse<T>,
-  prevPage: Page<T> | undefined,
-  prevFragments: AllFragments,
-  beforeSave: BeforeSave<T>
-): GraftResponse<T> | SaveResponse<T> {
-  const existingPage = prevPage
-    ? createProxy(
-        prevPage,
-        { current: prevFragments },
-        new Set(),
-        new WeakMap()
-      )
-    : undefined
-
-  nextPage.fragments
-    .slice()
-    .reverse()
-    .forEach((fragment) => {
-      const { path } = fragment
-
-      dangerouslyEachIn(nextPage, path, (child, key, nextKey) => {
-        if (Array.isArray(child) && key && !key.includes('=')) {
-          Object.freeze(child)
-        }
-
-        if (nextKey && !nextKey.includes('=') && parseInt(nextKey)) {
-          if (Array.isArray(child)) {
-            Object.defineProperty(child, nextKey, {
-              writable: false,
-              configurable: false,
-            })
-          }
-
-          if (
-            typeof child === 'object' &&
-            child !== null &&
-            !Array.isArray(child)
-          ) {
-            Object.defineProperty(child, nextKey, {
-              writable: false,
-              configurable: false,
-            })
-          }
-        }
-      })
-    })
-
-  return JSON.parse(
-    JSON.stringify(beforeSave(existingPage, nextPage), (_key, value) => {
-      if (value && typeof value === 'object' && value.__id) {
-        return { __id: value.__id }
-      }
-
-      return value
-    })
-  ) as typeof nextPage
 }

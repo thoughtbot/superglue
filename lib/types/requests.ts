@@ -3,11 +3,14 @@ import {
   PageResponse,
   ComponentIdentifier,
   NavigationAction,
-  SaveResponse,
-  GraftResponse,
-  Page,
 } from './page'
 import { JSONMappable } from './json'
+import {
+  AllFragments,
+  NormalizedFragments,
+  StoredFragments,
+  Unproxy,
+} from './fragment'
 import { FetchArgs } from './actions'
 
 export interface Visit {
@@ -82,7 +85,9 @@ interface BaseProps extends RequestInit {
   headers?: {
     [key: string]: string
   }
-  beforeSave?: BeforeSave
+  // A beforeSave typed for any page can be passed in.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  beforeSave?: BeforeSave<any>
 }
 
 /**
@@ -106,35 +111,91 @@ export interface RemoteProps extends BaseProps {
   force?: boolean
 }
 
+/**
+ * A page as {@link BeforeSave} sees it: its content, normalized, so each
+ * fragment in `data` is a `{ __id }` ref, with the fragment data in
+ * `fragments` keyed by id. The rest of the page, like its
+ * componentIdentifier and assets, comes from the response.
+ */
+export type BeforeSavePage<T = JSONMappable, F = AllFragments> = {
+  data: T
+  fragments: F
+}
+
+type IsAny<T> = 0 extends 1 & T ? true : false
+
+/** A page type that says nothing about its fragments */
+type IsUntypedPage<T> = IsAny<T> extends true
+  ? true
+  : JSONMappable extends T
+  ? true
+  : false
+
+/** The data of page type `T` as it's stored, with fragments as refs */
+export type BeforeSaveData<T> = IsUntypedPage<T> extends true ? T : Unproxy<T>
+
+/**
+ * The fragments `nextPage` holds for page type `T`: each one typed by its id,
+ * and each one optional, since a save only writes some of them.
+ */
+export type BeforeSaveNextFragments<T> = IsAny<T> extends true
+  ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    any
+  : IsUntypedPage<T> extends true
+  ? AllFragments
+  : NormalizedFragments<T>
+
+/**
+ * The fragments `prevPage` holds for page type `T`: the store, where a fragment
+ * whose type doesn't allow `undefined` is required.
+ */
+export type BeforeSavePrevFragments<T> = IsAny<T> extends true
+  ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    any
+  : IsUntypedPage<T> extends true
+  ? AllFragments
+  : StoredFragments<T>
+
 export interface BeforeSave<T = JSONMappable> {
   /**
-   * A callback that fires in between recieving a payload and saving a
-   * payload. Use this callback to modify the payload before it gets saved. Its
-   * useful for appending, prepending, shuffeling, etc. recieved data to
-   * existing data.
+   * A callback that fires between receiving a response and saving it. Use it
+   * to change what gets saved, e.g., appending received data to existing
+   * data.
    *
-   * `prevPage` is `undefined` when there is no existing page in the store
-   * (e.g. on a first visit).
+   * Both pages are `{ data, fragments }`, normalized: each fragment in `data`
+   * is a `{ __id }` ref, and its data is in `fragments`, keyed by id.
+   *
+   * - `prevPage` is the stored page's data with every fragment in the store,
+   *   or `undefined` when no page is stored (e.g. on a first visit). Treat it
+   *   as read-only.
+   * - `nextPage` is what will be saved. For a graft its `data` is the full
+   *   page's data with the received node in place. Its `fragments` hold the
+   *   fragments this save writes: the ones received, and the fragment a graft
+   *   lands in.
+   *
+   * Return `nextPage`. Its `data` is saved with the rest of the page from the
+   * response, and every fragment in its `fragments` is saved; delete one to
+   * keep it from being saved.
    *
    * ```
    * const beforeSave = (prevPage, nextPage) => {
-   *   const prevMessages = prevPage?.data?.messages ?? []
-   *   nextPage.data.messages = [
-   *     ...prevMessages,
-   *     ...nextPage.data.messages
+   *   nextPage.fragments.postsList = [
+   *     ...(prevPage?.fragments.postsList ?? []),
+   *     ...(nextPage.fragments.postsList ?? []),
    *   ]
    *
    *   return nextPage
    * }
    *
-   * remote("/posts", {beforeSave})
-   *```
+   * remote(nextPagePath, { beforeSave })
+   * ```
    */
-
-  <U extends SaveResponse<T> | GraftResponse<T>>(
-    prevPage: Page<T> | undefined,
-    nextPage: U
-  ): U
+  (
+    prevPage:
+      | BeforeSavePage<BeforeSaveData<T>, BeforeSavePrevFragments<T>>
+      | undefined,
+    nextPage: BeforeSavePage<BeforeSaveData<T>, BeforeSaveNextFragments<T>>
+  ): BeforeSavePage<BeforeSaveData<T>, BeforeSaveNextFragments<T>>
 }
 
 export interface ApplicationRemote {

@@ -51,8 +51,8 @@ import { JSONMappable } from './json'
  * ```
  *
  * @typeParam Id The fragment's id, as rendered by props_template. Use a
- * literal (`'userCart'`) or a template literal (`` `post_${number}` ``) to
- * type the fragment by its id; `string` leaves the id untyped.
+ * literal (`'userCart'`) or a template literal (`` `post_${number}` ``) so
+ * {@link BeforeSave} can type the fragment by its id; `string` leaves it out.
  * @typeParam T The shape of the fragment's data.
  *
  * A fragment can be deleted from the store by client side mutations. When it
@@ -133,6 +133,74 @@ export type ForValidation<T> = T extends readonly (infer E)[]
   : T extends object
   ? { [K in keyof T]: ForValidation<T[K]> }
   : T
+
+type UnionToIntersection<U> = (
+  U extends unknown ? (union: U) => void : never
+) extends (intersection: infer I) => void
+  ? I
+  : never
+
+/**
+ * Walks a page type and collects each fragment that has a literal or
+ * template literal id. With `Mode` `'data'` it gives `{ [id]: data }` for
+ * each one; with `'present'` it gives the ids of fragments that can't be
+ * missing. `Seen` stops the walk at fragments it already visited, so types
+ * that refer to each other terminate.
+ */
+type CollectFragments<
+  T,
+  Mode extends 'data' | 'present',
+  Seen extends string = never
+> = [Exclude<T, undefined>] extends [never]
+  ? never
+  : Exclude<T, undefined> extends infer Node
+  ? Node extends { __id: infer Id extends string }
+    ? Id extends Seen
+      ? never
+      :
+          | (string extends Id
+              ? never
+              : Mode extends 'data'
+              ? { [K in Id]: FragmentData<Node> }
+              : undefined extends T
+              ? never
+              : Id)
+          | CollectFragments<FragmentData<Node>, Mode, Seen | Id>
+    : Node extends readonly (infer E)[]
+    ? CollectFragments<E, Mode, Seen>
+    : Node extends object
+    ? { [K in keyof Node]-?: CollectFragments<Node[K], Mode, Seen> }[keyof Node]
+    : never
+  : never
+
+/**
+ * Every fragment in page type `T` that has a literal or template literal
+ * id, keyed by that id. The data is as written in `T`; see
+ * {@link NormalizedFragments} for how it's stored.
+ */
+export type FragmentsIn<T> = UnionToIntersection<CollectFragments<T, 'data'>>
+
+/**
+ * The fragments of page type `T`, normalized the way they're stored: nested
+ * fragments are {@link FragmentRef}s. Every key is optional.
+ */
+export type NormalizedFragments<T> = {
+  [K in keyof FragmentsIn<T>]?: Unproxy<FragmentsIn<T>[K]>
+}
+
+/**
+ * Like {@link NormalizedFragments}, but a fragment that can't be missing
+ * (its type doesn't include `undefined`) is required. This describes the fragments in the store for a stored page.
+ */
+export type StoredFragments<T> = {
+  [K in keyof FragmentsIn<T> as K extends CollectFragments<T, 'present'>
+    ? K
+    : never]: Unproxy<FragmentsIn<T>[K]>
+} & {
+  [K in keyof FragmentsIn<T> as K extends CollectFragments<T, 'present'>
+    ? never
+    : K]?: Unproxy<FragmentsIn<T>[K]>
+}
 
 /**
  * Type-only key that carries a {@link FragmentRef}'s data type. It never

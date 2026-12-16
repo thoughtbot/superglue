@@ -13,12 +13,19 @@ type Equal<X, Y> = (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y
   : false
 
 type Author = { name: string }
-type Post = { id: number; title: string; author: Fragment<Author, true> }
+type Post = {
+  id: number
+  title: string
+  author: Fragment<`author_${number}`, Author, true>
+}
 
-declare const post: Fragment<Post, true>
-declare const maybePost: Fragment<Post>
-declare const posts: Array<Fragment<Post, true>>
-declare const content: { post: Fragment<Post, true>; heading: string }
+declare const post: Fragment<`post_${number}`, Post, true>
+declare const maybePost: Fragment<`post_${number}`, Post>
+declare const posts: Array<Fragment<`post_${number}`, Post, true>>
+declare const content: {
+  post: Fragment<`post_${number}`, Post, true>
+  heading: string
+}
 declare const ref: FragmentRef<Post, true>
 
 // Unproxying a fragment gives its data, with nested fragments as refs.
@@ -46,9 +53,9 @@ const heading: string = page.heading
 
 // Refs inside a container keep whether the fragment is always present.
 declare const mixed: {
-  present: Fragment<Post, true>
-  optional: Fragment<Post>
-  list: Array<Fragment<Post, true>>
+  present: Fragment<`post_${number}`, Post, true>
+  optional: Fragment<`post_${number}`, Post>
+  list: Array<Fragment<`post_${number}`, Post, true>>
 }
 const unproxiedMixed = unproxy(mixed)
 const presentIsPresent: Equal<

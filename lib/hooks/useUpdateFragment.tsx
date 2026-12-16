@@ -1,7 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux'
 import { Immer } from 'immer'
 import { updateFragment } from '../actions'
-import { RootState, Fragment, FragmentRef } from '../types'
+import { RootState, FragmentRef, FragmentData } from '../types'
 import { Unproxy } from '../types'
 
 const immer = new Immer()
@@ -11,7 +11,7 @@ immer.setAutoFreeze(false)
  * Utility type to extract the data type from a Fragment wrapper
  * @public
  */
-export type Unpack<T> = T extends Fragment<infer U, unknown> ? U : never
+export type Unpack<T> = T extends { __id: string } ? FragmentData<T> : never
 
 type chainableUpdate = {
   reset: () => void
@@ -58,13 +58,13 @@ export function useUpdateFragment() {
    * @param fragment - Fragment object from proxied content
    * @param updater - Immer draft function for mutating fragment data
    */
-  function setter<T extends Fragment<unknown, true>>(
+  function setter<T extends { __id: string }>(
     fragment: T,
     updater: (draft: Unproxy<Unpack<T>>) => void
   ): chainableUpdate
 
   function setter(
-    fragmentRefOrId: Fragment<unknown, true> | FragmentRef<unknown, true>,
+    fragmentRefOrId: { __id: string } | FragmentRef<unknown, true>,
     updater: (draft: any) => void // eslint-disable-line @typescript-eslint/no-explicit-any
   ): chainableUpdate {
     const fragmentId = fragmentRefOrId.__id

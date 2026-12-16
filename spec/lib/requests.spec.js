@@ -96,7 +96,6 @@ describe('remote', () => {
             csrfToken: 'token',
             assets: [],
             defers: [],
-            fragments: [],
           },
         },
       },
@@ -188,18 +187,15 @@ describe('remote', () => {
             csrfToken: 'token',
             assets: [],
             defers: [],
-            fragments: [],
           },
         },
       },
     ]
 
-    const beforeSave = (prevPage, receivedPage) => {
-      const receivedPosts = receivedPage.data.posts
-      const prevPosts = prevPage.data.posts
-      receivedPage.data.posts = [...prevPosts, ...receivedPosts]
+    const beforeSave = (prevPage, nextPage) => {
+      nextPage.data.posts = [...prevPage.data.posts, ...nextPage.data.posts]
 
-      return receivedPage
+      return nextPage
     }
 
     return store
@@ -209,7 +205,7 @@ describe('remote', () => {
       })
   })
 
-  it('provides resolved fragment data to beforeSave in remote', async () => {
+  it('passes the normalized page and store fragments to beforeSave in remote', async () => {
     const store = buildStore({
       superglue: {
         currentPageKey: '/bar',
@@ -250,18 +246,20 @@ describe('remote', () => {
     await store.dispatch(
       remote('/bar', {
         pageKey: '/bar',
-        beforeSave: (prevPage, receivedPage) => {
+        beforeSave: (prevPage, nextPage) => {
           capturedPrevPage = JSON.parse(JSON.stringify(prevPage))
-          return receivedPage
+          return nextPage
         },
       })
     )
 
-    expect(capturedPrevPage.data.header.title).toEqual('Original Title')
-    expect(capturedPrevPage.data.header.__id).toBeUndefined()
+    expect(capturedPrevPage.data.header).toEqual({ __id: 'header_frag' })
+    expect(capturedPrevPage.fragments.header_frag).toEqual({
+      title: 'Original Title',
+    })
   })
 
-  it('provides resolved fragment data to beforeSave in visit', async () => {
+  it('passes the normalized page and store fragments to beforeSave in visit', async () => {
     const store = buildStore({
       superglue: {
         currentPageKey: '/bar',
@@ -302,15 +300,17 @@ describe('remote', () => {
     let capturedPrevPage = null
     await store.dispatch(
       visit('/bar', {
-        beforeSave: (prevPage, receivedPage) => {
+        beforeSave: (prevPage, nextPage) => {
           capturedPrevPage = JSON.parse(JSON.stringify(prevPage))
-          return receivedPage
+          return nextPage
         },
       })
     )
 
-    expect(capturedPrevPage.data.header.title).toEqual('Original Title')
-    expect(capturedPrevPage.data.header.__id).toBeUndefined()
+    expect(capturedPrevPage.data.header).toEqual({ __id: 'header_frag' })
+    expect(capturedPrevPage.fragments.header_frag).toEqual({
+      title: 'Original Title',
+    })
   })
 
   it('defaults to the response url as the pageKey on GET requests', () => {
@@ -1024,6 +1024,78 @@ describe('visit', () => {
         })
         .then(done, fail)
     }))
+
+  it('passes the placeholder copy as prevPage when grafting to a new page key', async () => {
+    const store = buildStore({
+      superglue: { assets: [], currentPageKey: '/current' },
+      pages: {
+        '/current': {
+          data: { address: { zip: 10001 }, title: 'Current' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+      },
+    })
+    fetchMock.mock(
+      'https://example.com/details?props_at=data.address&format=json',
+      rsp.graftSuccessWithNewZip()
+    )
+
+    let capturedPrevPage = 'not called'
+    await store.dispatch(
+      visit('/details?props_at=data.address', {
+        beforeSave: (prevPage, nextPage) => {
+          capturedPrevPage = JSON.parse(JSON.stringify(prevPage ?? null))
+          return nextPage
+        },
+      })
+    )
+
+    expect(capturedPrevPage.data).toEqual({
+      address: { zip: 10001 },
+      title: 'Current',
+    })
+  })
+
+  it('passes the placeholder copy as prevPage when grafting to a page key already stored', async () => {
+    const store = buildStore({
+      superglue: { assets: [], currentPageKey: '/current' },
+      pages: {
+        '/current': {
+          data: { address: { zip: 10001 }, title: 'Current' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+        '/details': {
+          data: { address: { zip: 99999 }, title: 'Stale details' },
+          csrfToken: 'token',
+          assets: ['123.js', '123.css'],
+          savedAt: 1,
+        },
+      },
+    })
+    fetchMock.mock(
+      'https://example.com/details?props_at=data.address&format=json',
+      rsp.graftSuccessWithNewZip()
+    )
+
+    let capturedPrevPage = 'not called'
+    await store.dispatch(
+      visit('/details?props_at=data.address', {
+        beforeSave: (prevPage, nextPage) => {
+          capturedPrevPage = JSON.parse(JSON.stringify(prevPage ?? null))
+          return nextPage
+        },
+      })
+    )
+
+    expect(capturedPrevPage.data).toEqual({
+      address: { zip: 10001 },
+      title: 'Current',
+    })
+  })
 
   it('throws an error when the componentIdentifer of the placeholder is different when attempting to graft', () => {
     const initialState = {

@@ -55,7 +55,6 @@ describe('page', () => {
               data: { heading: 'Some heading 2' },
               csrfToken: 'token',
               assets: [],
-              fragments: [],
             },
           },
         },
@@ -119,7 +118,6 @@ describe('page', () => {
               defers: [
                 { url: '/foo?props_at=data.foo.bar', path: 'data.foo.bar' },
               ],
-              fragments: [],
               action: 'savePage',
             },
           },
@@ -295,7 +293,6 @@ describe('page', () => {
               defers: [
                 { url: '/bar?props_at=data.foo.bar', path: 'data.foo.bar' },
               ],
-              fragments: [{ id: 'info', path: 'data.foo.bar' }],
               action: 'savePage',
             },
           },
@@ -401,8 +398,8 @@ describe('page', () => {
 
       const store = buildStore(initialState())
 
-      // Simulates the output of preparePageForSave after beforeSave copied
-      // a fragment ref from prevPage: data.sidebar is already {__id: 'sidebar_1'}
+      // Simulates a response where a deferred node's placeholder already put
+      // a fragment ref in place: data.sidebar is already {__id: 'sidebar_1'}
       // but the fragments array still lists both parent and nested fragments.
       const receivedPage = {
         data: {
@@ -449,7 +446,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
         {
@@ -526,7 +523,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
       ]
@@ -566,7 +563,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
         {
@@ -642,7 +639,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
       ]
@@ -745,7 +742,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
         {
@@ -808,7 +805,7 @@ describe('page', () => {
           type: '@@superglue/SAVE_RESPONSE',
           payload: {
             pageKey: '/foo',
-            page: page,
+            page: withoutFragmentsIndex(page),
           },
         },
         {
@@ -946,3 +943,10 @@ describe('page', () => {
     })
   })
 })
+
+// The response's fragments index is used to normalize it, and isn't saved.
+function withoutFragmentsIndex(page) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { fragments, ...savedPage } = page
+  return savedPage
+}

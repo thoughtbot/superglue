@@ -2,8 +2,8 @@ import { JSONMappable } from './json'
 
 /**
  * A Fragment is a rendered Rails partial with an identity. The use
- * of this type is optional, but it makes usage with unproxy and
- * useUpdateFragment type friendly.
+ * of this type is optional, but it makes usage with unproxy,
+ * useUpdateFragment, and beforeSave type friendly.
  *
  * In general, Fragments enable normalized state management where Rails partials
  * become referenceable entities on the client. The server renders partials as
@@ -29,8 +29,8 @@ import { JSONMappable } from './json'
  * @example Usage
  * ```tsx
  * type PageData = {
- *   cart: Fragment<{ items: Item[]; totalCost: number }, true>;
- *   user?: Fragment<{ name: string; email: string }>; // Optional fragment
+ *   cart: Fragment<'userCart', { items: Item[]; totalCost: number }, true>;
+ *   user?: Fragment<'currentUser', { name: string; email: string }>; // Optional fragment
  * }
  *
  * const content = useContent<PageData>()
@@ -39,16 +39,20 @@ import { JSONMappable } from './json'
  *
  * @example Usage
  * ```tsx
- * // You can also nest fragments within other fragments
+ * // You can also nest fragments within other fragments. A template literal
+ * // id types every fragment whose id matches it.
  * interface Post {
  *  title: string
- *  author: Fragment<Author, true>
- *  comments: Array<Fragment<Comment, true>>
+ *  author: Fragment<`user_${number}`, Author, true>
+ *  comments: Array<Fragment<`comment_${number}`, Comment, true>>
  * }
  *
- * const page = useContent<{ post: Fragment<Post, true> }>()
+ * const page = useContent<{ post: Fragment<'post', Post, true> }>()
  * ```
  *
+ * @typeParam Id The fragment's id, as rendered by props_template. Use a
+ * literal (`'userCart'`) or a template literal (`` `post_${number}` ``) to
+ * type the fragment by its id; `string` leaves the id untyped.
  * @typeParam T The shape of the fragment's data.
  * @typeParam Present Indicates whether the fragment is guaranteed to be
  * present. It's possible that a fragment was deleted from the store due to
@@ -56,25 +60,37 @@ import { JSONMappable } from './json'
  * present, set this to `true`, otherwise its `false` by default.
  */
 
-export type Fragment<T, Present = false> = Present extends true
-  ? T & { __id: string }
-  : (T & { __id: string }) | undefined
+export type Fragment<
+  Id extends string,
+  T,
+  Present = false
+> = Present extends true ? T & { __id: Id } : (T & { __id: Id }) | undefined
+
+/**
+ * The data of a fragment type, without the `__id` that marks it as one.
+ */
+export type FragmentData<F> = F extends readonly (infer E)[]
+  ? E[]
+  : Omit<F, '__id'>
 
 /**
  * Utility type for unproxy that converts Fragment types to fragment references.
  * This recursively processes objects and arrays to convert Fragment<T> to { __id: string }.
  *
  * Whether a fragment is always present is read from the type itself: a
- * `Fragment<T, true>` has no `undefined` in it and becomes
- * `FragmentRef<T, true>`, while a `Fragment<T>` includes `undefined` and
+ * `Fragment<Id, T, true>` has no `undefined` in it and becomes
+ * `FragmentRef<T, true>`, while a `Fragment<Id, T>` includes `undefined` and
  * becomes `FragmentRef<T, false>`.
  */
 export type Unproxy<T> = [Exclude<T, undefined>] extends [never]
   ? T
   : [Exclude<T, undefined>] extends [FragmentRef<unknown, boolean>]
   ? T
-  : [Exclude<T, undefined>] extends [Fragment<infer U, true>]
-  ? FragmentRef<U, undefined extends T ? false : true>
+  : [Exclude<T, undefined>] extends [{ __id: string }]
+  ? FragmentRef<
+      FragmentData<Exclude<T, undefined>>,
+      undefined extends T ? false : true
+    >
   : T extends (infer U)[]
   ? Unproxy<U>[]
   : T extends object
@@ -94,8 +110,8 @@ export type Unproxied<T> = T extends undefined | null
   ? T
   : T extends FragmentRef<unknown, boolean>
   ? T
-  : T extends Fragment<infer U, true>
-  ? Unproxy<U>
+  : T extends { __id: string }
+  ? Unproxy<FragmentData<T>>
   : Unproxy<T>
 
 /**

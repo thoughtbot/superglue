@@ -5,6 +5,7 @@ import {
   propsAtParam,
   isFragmentRef,
   normalizeResponse,
+  KeyPathError,
 } from '../utils'
 import {
   saveResponse,
@@ -76,7 +77,8 @@ function fetchDeferments(
 /**
  * Looks up `path` on the stored page, following fragment refs along the way,
  * and returns the node normalized: a fragment becomes a `{ __id }` ref, and
- * anything else is the stored node as is.
+ * anything else is the stored node as is. Returns `undefined` when the stored
+ * page has nothing at `path`.
  */
 function getNormalizedIn(
   storedPage: Page,
@@ -89,7 +91,17 @@ function getNormalizedIn(
     new Set(),
     new WeakMap()
   )
-  const node = getIn(pageProxy, path) as JSONMappable | undefined
+  let node: JSONMappable | undefined
+
+  try {
+    node = getIn(pageProxy, path) as JSONMappable | undefined
+  } catch (error) {
+    if (error instanceof KeyPathError) {
+      return undefined
+    } else {
+      throw error
+    }
+  }
 
   if (isFragmentRef(node)) {
     return { __id: node.__id }
@@ -98,16 +110,29 @@ function getNormalizedIn(
   return unproxy(node) as JSONMappable | undefined
 }
 
-function addPlaceholdersToDeferredNodes<T extends PageResponse>(
+/**
+ * Puts the stored page's data in place of each node the response defers, so
+ * the page keeps showing it until the deferred request fills it in. The
+ * response's own defers say which nodes are placeholders; a node the stored
+ * page doesn't have keeps the server's placeholder.
+ */
+function addPlaceholdersToDeferredNodes<T extends SaveResponse>(
   storedPage: Page,
   storeFragments: AllFragments,
-  page: T
+  response: T
 ): T {
-  const { defers = [] } = storedPage
+  const { defers = [] } = response
 
   return defers.reduce((memo, { path }) => {
-    return setIn(memo, path, getNormalizedIn(storedPage, storeFragments, path))
-  }, page)
+    const storedNode = getNormalizedIn(storedPage, storeFragments, path)
+    const storedPageHasNode = storedNode !== undefined
+
+    if (storedPageHasNode) {
+      return setIn(memo, path, storedNode)
+    } else {
+      return memo
+    }
+  }, response)
 }
 
 function graftNode<T extends JSONMappable>(

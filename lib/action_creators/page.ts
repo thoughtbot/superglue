@@ -10,7 +10,6 @@ import {
   GRAFTING_ERROR,
   GRAFTING_SUCCESS,
   saveFragment,
-  updateFragment,
 } from '../actions'
 import { remote } from './requests'
 import {
@@ -195,6 +194,13 @@ export function saveAndProcessPage(
       const { data: receivedNode, path, fragmentContext } = nextPage
 
       if (typeof fragmentContext === 'string') {
+        const currentPage = getState().pages[pageKey]
+        if (!currentPage) {
+          throw new Error(
+            `Superglue was looking for ${pageKey} in your state to graft into ${fragmentContext}, but could not find it. The page may have been removed while the request was in flight.`
+          )
+        }
+
         const currentFragment = receivedFragments.has(fragmentContext)
           ? receivedFragments.get(fragmentContext)
           : getState().fragments[fragmentContext]
@@ -204,11 +210,14 @@ export function saveAndProcessPage(
           )
         }
 
+        // Saved with saveFragment, like received fragments, so page eviction
+        // tracks it for this page; updateFragment is left to apps.
         saveReceivedFragments()
         dispatch(
-          updateFragment({
+          saveFragment({
             fragmentId: fragmentContext,
             data: graftNode(currentFragment, receivedNode, path),
+            pageKey,
           })
         )
       } else {

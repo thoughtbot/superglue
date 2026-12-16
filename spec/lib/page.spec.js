@@ -224,6 +224,102 @@ describe('page', () => {
       })
     })
 
+    it('saves fresh data at a path deferred before but rendered in full now', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { metrics: { total: 5 } },
+            defers: [
+              { url: '/bar?props_at=data.metrics', path: 'data.metrics' },
+            ],
+            savedAt: 1,
+          },
+        },
+        fragments: {},
+      })
+
+      await store.dispatch(
+        saveAndProcessPage('/bar', {
+          data: { metrics: { total: 7 } },
+          defers: [],
+          fragments: [],
+          action: 'savePage',
+        })
+      )
+
+      expect(store.getState().pages['/bar'].data).toEqual({
+        metrics: { total: 7 },
+      })
+    })
+
+    it('keeps the stored data at a path rendered before but deferred now', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { metrics: { total: 5 } },
+            defers: [],
+            savedAt: 1,
+          },
+        },
+        fragments: {},
+      })
+
+      await store.dispatch(
+        saveAndProcessPage('/bar', {
+          data: { metrics: { total: 0 } },
+          defers: [
+            {
+              url: '/bar?props_at=data.metrics',
+              path: 'data.metrics',
+              type: 'manual',
+            },
+          ],
+          fragments: [],
+          action: 'savePage',
+        })
+      )
+
+      expect(store.getState().pages['/bar'].data).toEqual({
+        metrics: { total: 5 },
+      })
+    })
+
+    it('keeps the server placeholder for a deferred path the stored page does not have', async () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/bar': {
+            data: { title: 'Bar' },
+            defers: [],
+            savedAt: 1,
+          },
+        },
+        fragments: {},
+      })
+
+      await store.dispatch(
+        saveAndProcessPage('/bar', {
+          data: { title: 'Bar', reports: { chart: { points: [] } } },
+          defers: [
+            {
+              url: '/bar?props_at=data.reports.chart',
+              path: 'data.reports.chart',
+              type: 'manual',
+            },
+          ],
+          fragments: [],
+          action: 'savePage',
+        })
+      )
+
+      expect(store.getState().pages['/bar'].data).toEqual({
+        title: 'Bar',
+        reports: { chart: { points: [] } },
+      })
+    })
+
     it('uses existing fragment nodes as placeholders for deferred fragments', () => {
       const initialState = () => {
         return {

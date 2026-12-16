@@ -169,6 +169,48 @@ describe('grafting', () => {
       expect(pages['/posts/1'].savedAt).toEqual(1000)
     })
 
+    it('throws when the page does not exist', () => {
+      const store = buildStore({
+        ...initialState(),
+        fragments: { comment_1: { body: 'hello', details: { likes: 1 } } },
+      })
+      const response = buildGraftResponse({
+        path: 'details',
+        fragmentContext: 'comment_1',
+        data: { likes: 9 },
+      })
+
+      expect(() =>
+        store.dispatch(saveAndProcessPage('/posts/1', response))
+      ).toThrow(
+        'Superglue was looking for /posts/1 in your state to graft into comment_1'
+      )
+    })
+
+    it('writes nothing when the page does not exist', () => {
+      const store = buildStore({
+        ...initialState(),
+        fragments: { comment_1: { body: 'hello', details: { likes: 1 } } },
+      })
+      const response = buildGraftResponse({
+        path: 'details',
+        fragmentContext: 'comment_1',
+        data: { likes: 9, author: { name: 'Bob' } },
+        fragments: [{ id: 'user_2', path: 'data.author' }],
+      })
+
+      expect(() =>
+        store.dispatch(saveAndProcessPage('/posts/1', response))
+      ).toThrow('Superglue was looking for /posts/1 in your state')
+
+      const { fragments } = store.getState()
+      expect(fragments.comment_1).toEqual({
+        body: 'hello',
+        details: { likes: 1 },
+      })
+      expect(fragments.user_2).toBeUndefined()
+    })
+
     it('throws when the fragment does not exist', () => {
       const store = buildCommentStore()
       const response = buildGraftResponse({

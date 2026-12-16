@@ -309,6 +309,77 @@ describe('page', () => {
         })
     })
 
+    it('saves the fragment a graft lands in for the page, so eviction tracks it', async () => {
+      const store = buildStore({
+        pages: {
+          '/posts/1': {
+            data: { comment: { __id: 'comment_1' } },
+            savedAt: 1,
+          },
+        },
+        fragments: {
+          comment_1: { body: 'hello', details: { likes: 1 } },
+        },
+        superglue: buildSuperglueState({ currentPageKey: '/posts/1' }),
+      })
+
+      await store.dispatch(
+        saveAndProcessPage('/posts/1', {
+          action: 'graft',
+          path: 'details.likes',
+          fragmentContext: 'comment_1',
+          data: 9,
+          fragments: [],
+          defers: [],
+        })
+      )
+
+      const fragmentActions = allSuperglueActions(store).filter((action) =>
+        action.type.includes('FRAGMENT')
+      )
+      expect(fragmentActions).toEqual([
+        {
+          type: '@@superglue/SAVE_FRAGMENT',
+          payload: {
+            fragmentId: 'comment_1',
+            data: { body: 'hello', details: { likes: 9 } },
+            pageKey: '/posts/1',
+          },
+        },
+      ])
+    })
+
+    it('tracks fragments for a page saved for the first time', async () => {
+      const store = buildStore({
+        pages: {},
+        fragments: {},
+        superglue: buildSuperglueState({ currentPageKey: '/posts/1' }),
+      })
+
+      await store.dispatch(
+        saveAndProcessPage('/posts/1', {
+          action: 'savePage',
+          data: { comment: { body: 'hello' } },
+          fragments: [{ id: 'comment_1', path: 'data.comment' }],
+          defers: [],
+        })
+      )
+
+      const fragmentActions = allSuperglueActions(store).filter((action) =>
+        action.type.includes('FRAGMENT')
+      )
+      expect(fragmentActions).toEqual([
+        {
+          type: '@@superglue/SAVE_FRAGMENT',
+          payload: {
+            fragmentId: 'comment_1',
+            data: { body: 'hello' },
+            pageKey: '/posts/1',
+          },
+        },
+      ])
+    })
+
     it('skips fragments whose path is already collapsed to an __id stub', () => {
       const initialState = () => {
         return {

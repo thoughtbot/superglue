@@ -1,5 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit'
-import { beforeFetch, beforeVisit, beforeRemote } from './actions'
+import { beforeFetch, beforeVisit, beforeRemote, visitEnd } from './actions'
 import { rootReducer } from './reducers'
 import { createPageEvictionMiddleware } from './middleware'
 import { SuperglueStore, ExtraArgument } from './types'
@@ -33,6 +33,7 @@ export function createStore(devTools: boolean = false): StoreResult {
             beforeFetch.type,
             beforeVisit.type,
             beforeRemote.type,
+            visitEnd.type,
           ],
         },
       }).concat(createPageEvictionMiddleware(extra)),

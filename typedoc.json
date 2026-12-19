@@ -10,7 +10,8 @@
     "./lib/hooks/index.ts",
     "./lib/types/actions.ts",
     "./lib/types/requests.ts",
-    "./lib/components/Navigation.tsx"
+    "./lib/components/Navigation.tsx",
+    "./lib/navigators/standalone/NavigationProvider.tsx"
   ],
   "outputFileStrategy": "modules",
   "flattenOutputFiles": true,

@@ -11,6 +11,7 @@
     "./lib/types/actions.ts",
     "./lib/types/requests.ts",
     "./lib/components/Navigation.tsx",
+    "./lib/navigators/standalone/index.tsx",
     "./lib/navigators/standalone/NavigationProvider.tsx"
   ],
   "outputFileStrategy": "modules",

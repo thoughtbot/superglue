@@ -6,6 +6,7 @@ export { NavigationProvider } from './navigators/standalone/NavigationProvider'
 export { webVisit, webRemote } from './action_creators/web'
 export { SuperglueResponseError } from './utils/request'
 export * from './types'
+export * from './navigators/standalone/types'
 export { getIn } from './utils/immutability'
 export { urlToPageKey }
 export * from './hooks'

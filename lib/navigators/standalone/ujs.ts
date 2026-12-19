@@ -1,12 +1,11 @@
 import {
-  Handlers,
-  UJSHandlers,
   SuperglueStore,
   ApplicationVisit,
   ApplicationRemote,
   RemoteProps,
   VisitProps,
 } from '../../types'
+import { Handlers, UJSHandlers } from './types'
 
 export class HandlerBuilder {
   public attributePrefix: string

@@ -17,14 +17,8 @@ import { NavigationContext } from '../../components/Navigation'
 
 const immer = new Immer()
 immer.setAutoFreeze(false)
-import {
-  HistoryState,
-  RootState,
-  NavigateTo,
-  CopyTo,
-  NavigationProviderProps,
-  SuperglueState,
-} from '../../types'
+import { RootState, NavigateTo, CopyTo, SuperglueState } from '../../types'
+import { HistoryState, NavigationProviderProps } from './types'
 import { Update } from 'history'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 

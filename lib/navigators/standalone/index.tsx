@@ -10,13 +10,13 @@ import { CableContext, StreamActions } from '../../hooks/useStreamSource'
 import { NavigationOutlet } from '../../components/Navigation'
 import { NavigationProvider } from './NavigationProvider'
 import { ujsHandlers } from './ujs'
+import { NavigateTo } from '../../types'
 import {
   HistoryState,
-  NavigateTo,
   CreateAppArgs,
   CreateAppResult,
   ProviderProps,
-} from '../../types'
+} from './types'
 
 const hasWindow = typeof window !== 'undefined'
 

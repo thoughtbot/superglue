@@ -1,24 +1,7 @@
 import { JSONMappable } from './json'
-import { PageKey, NavigationAction, Keypath, ComponentIdentifier } from './page'
+import { NavigationAction, Keypath, ComponentIdentifier } from './page'
 import { SuperglueState } from './store'
 import { ApplicationVisit, ApplicationRemote } from './requests'
-import { History } from 'history'
-
-/**
- * The state that is saved to history.state. Superglue stores
- * information about the current page so that it can restore
- * the page state when navigating back
- */
-export interface HistoryState {
-  /** Is always `true` so superglue can differentiate pages that have superglue enabled or not */
-  superglue: true
-  /** The page key in {@link SuperglueState} to restore from */
-  pageKey: PageKey
-  /** The scroll position X of the page*/
-  posX: number
-  /** The scroll position Y of the page*/
-  posY: number
-}
 
 /**
  * Passed to every page component and also available as part of a NavigationContext:
@@ -73,20 +56,6 @@ export type NavigationContextProps = {
   remote: ApplicationRemote
   pageKey: SuperglueState['currentPageKey']
   search: SuperglueState['search']
-}
-
-/**
- * Props for the Superglue navigation provider. Installs the history listener,
- * scroll restoration, and provides {@link NavigationContextProps} to its
- * descendants. Wraps `children` so a layout (or any other tree) can sit
- * between the provider and the rendered page.
- * @interface
- */
-export type NavigationProviderProps = {
-  history: History
-  visit: ApplicationVisit
-  remote: ApplicationRemote
-  children?: React.ReactNode
 }
 
 /**

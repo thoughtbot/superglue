@@ -1,5 +1,6 @@
 import React, { RefObject } from 'react'
-import { urlToPageKey, ujsHandlers, argsForHistory } from './utils'
+import { urlToPageKey, argsForHistory } from './utils'
+import { ujsHandlers } from './navigators/standalone/ujs'
 import { saveAndProcessPage } from './action_creators'
 import { webVisit, webRemote } from './action_creators/web'
 import { historyChange, setCSRFToken, receiveResponse } from './actions'

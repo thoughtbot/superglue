@@ -6,7 +6,7 @@ import {
   ApplicationRemote,
   RemoteProps,
   VisitProps,
-} from '../types'
+} from '../../types'
 
 export class HandlerBuilder {
   public attributePrefix: string

@@ -138,6 +138,14 @@ export function argsForFetch(
 }
 
 export function extractJSON(rsp: Response): PromiseLike<ParsedResponse> {
+  // A successful answer that isn't JSON (e.g. a plain HTML page) is an
+  // invalid response with its body unread, so the caller can still use it.
+  if (rsp.ok && !isValidContent(rsp)) {
+    const error = new SuperglueResponseError('Invalid Superglue Response')
+    error.response = rsp
+    return Promise.reject(error)
+  }
+
   return rsp
     .json()
     .then((json) => {

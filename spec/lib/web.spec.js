@@ -128,6 +128,21 @@ describe('webVisit', () => {
       }
     )
   })
+
+  it('resolves with hasError: true and an unread body on a 2xx HTML response', async () => {
+    const store = buildStore(initialState())
+    fetchMock.mock('https://example.com/foo?format=json', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<html><body>plain page</body></html>',
+    })
+
+    const result = await webVisit(store, '/foo')
+
+    expect(result.hasError).toBe(true)
+    expect(result.response.bodyUsed).toBe(false)
+    expect(await result.response.text()).toContain('plain page')
+  })
 })
 
 describe('webRemote', () => {

@@ -3,6 +3,7 @@ import {
   isValidResponse,
   argsForFetch,
   handleServerErrors,
+  extractJSON,
 } from '../../../lib/utils/request'
 import Headers from 'fetch-headers'
 
@@ -362,5 +363,18 @@ describe('handleServerErrors', () => {
     }
 
     expect(() => handleServerErrors({ rsp })).not.toThrow()
+  })
+})
+
+describe('extractJSON', () => {
+  it('rethrows a string abort reason instead of a TypeError', async () => {
+    const reason = 'Aborting the previous `visit`.'
+    const rsp = {
+      ok: true,
+      headers: new Headers([['content-type', 'application/json']]),
+      json: () => Promise.reject(reason),
+    }
+
+    await expect(extractJSON(rsp)).rejects.toBe(reason)
   })
 })

@@ -152,7 +152,11 @@ export function extractJSON(rsp: Response): PromiseLike<ParsedResponse> {
       return { rsp, json }
     })
     .catch((e) => {
-      e.response = rsp
+      // An aborted visit rejects with its abort reason, which can be a string.
+      if (e instanceof Error) {
+        const error: Error & { response?: Response } = e
+        error.response = rsp
+      }
       throw e
     })
 }

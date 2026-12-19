@@ -11,12 +11,10 @@ import { CableContext, StreamActions } from './hooks/useStreamSource'
 
 import { History, createBrowserHistory, createMemoryHistory } from 'history'
 
-import { NavigationProvider, NavigationOutlet } from './components/Navigation'
-export {
-  NavigationProvider,
-  NavigationOutlet,
-  NavigationContext,
-} from './components/Navigation'
+import { NavigationOutlet } from './components/Navigation'
+import { NavigationProvider } from './navigators/standalone/NavigationProvider'
+export { NavigationOutlet, NavigationContext } from './components/Navigation'
+export { NavigationProvider } from './navigators/standalone/NavigationProvider'
 export { webVisit, webRemote } from './action_creators/web'
 export { SuperglueResponseError } from './utils/request'
 export * from './types'

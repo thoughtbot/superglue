@@ -874,6 +874,67 @@ describe('page', () => {
       })
     })
 
+    it('fires a GRAFTING_ERROR when a fetch gets an error response', () => {
+      const store = buildStore({
+        ...initialState(),
+        pages: {
+          '/foo': {},
+        },
+      })
+
+      const page = {
+        data: { heading: 'Some heading 2' },
+        csrfToken: 'token',
+        assets: [],
+        fragments: [],
+        defers: [{ url: '/some_defered_request?props_at=body', type: 'auto' }],
+      }
+
+      const expectedActions = [
+        {
+          type: '@@superglue/SAVE_RESPONSE',
+          payload: {
+            pageKey: '/foo',
+            page: withoutFragmentsIndex(page),
+          },
+        },
+        {
+          type: '@@superglue/BEFORE_REMOTE',
+          payload: expect.any(Object),
+        },
+        {
+          type: '@@superglue/BEFORE_FETCH',
+          payload: expect.any(Object),
+        },
+        {
+          type: '@@superglue/ERROR',
+          payload: expect.any(Object),
+        },
+        {
+          type: '@@superglue/GRAFTING_ERROR',
+          payload: {
+            url: '/some_defered_request?props_at=body',
+            pageKey: '/foo',
+            err: expect.any(Object),
+            keyPath: 'body',
+          },
+        },
+      ]
+
+      fetchMock.mock(
+        'https://example.com/some_defered_request?props_at=body&format=json',
+        {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ status: 500, error: 'Internal Server Error' }),
+        }
+      )
+
+      return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
+        expect(allSuperglueActions(store)).toEqual(expectedActions)
+      })
+    })
+
     it('fires a user defined error when a fetch fails', () => {
       const store = buildStore({
         ...initialState(),

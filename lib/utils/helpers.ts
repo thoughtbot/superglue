@@ -1,5 +1,4 @@
-import { GraftResponse, HistoryState, SaveResponse } from '../types'
-import { urlToPageKey } from './url'
+import { GraftResponse, SaveResponse } from '../types'
 
 export function isGraft(page: GraftResponse | SaveResponse): boolean {
   return 'action' in page && page.action === 'graft'
@@ -18,18 +17,4 @@ export function extractNodeAndPath(page: GraftResponse): {
       'Expected page to be a graft response rendered from node filtering.'
     throw new Error(errMsg)
   }
-}
-
-export function argsForHistory(path: string): [string, HistoryState] {
-  const pageKey = urlToPageKey(path)
-
-  return [
-    path,
-    {
-      superglue: true,
-      pageKey,
-      posX: 0,
-      posY: 0,
-    },
-  ]
 }

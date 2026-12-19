@@ -32,6 +32,11 @@
       "import": "./dist/superglue.mjs",
       "require": "./dist/cjs/superglue.cjs"
     },
+    "./turbo": {
+      "types": "./dist/turbo.d.mts",
+      "import": "./dist/turbo.mjs",
+      "require": "./dist/cjs/turbo.cjs"
+    },
     "./deepkit": {
       "types": "./dist/deepkit.d.ts",
       "import": "./dist/deepkit.mjs",
@@ -62,6 +67,7 @@
     "@types/node": "^22.10.1",
     "@types/rails__actioncable": "^6.1.11",
     "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.2.7",
     "@typescript-eslint/eslint-plugin": "^7.15.0",
     "@typescript-eslint/parser": "^7.15.0",
     "@vitejs/plugin-react": "^4.3.1",
@@ -97,9 +103,11 @@
     "@anycable/web": "^1",
     "@deepkit/type": "^1.0.19",
     "@deepkit/type-compiler": "^1.0.19",
+    "@hotwired/turbo": "^8",
     "@rails/actioncable": "^7 || ^8",
     "@ttsc/unplugin": ">=0.19.2",
     "react": "^18 || ^19",
+    "react-dom": "^18 || ^19",
     "ttsc": ">=0.19.2",
     "typia": ">=13.1.0"
   },
@@ -111,6 +119,9 @@
       "optional": true
     },
     "@deepkit/type-compiler": {
+      "optional": true
+    },
+    "@hotwired/turbo": {
       "optional": true
     },
     "@rails/actioncable": {

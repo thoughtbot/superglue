@@ -13,7 +13,8 @@
     "./lib/components/Navigation.tsx",
     "./lib/navigators/standalone/index.tsx",
     "./lib/navigators/standalone/types.ts",
-    "./lib/navigators/standalone/NavigationProvider.tsx"
+    "./lib/navigators/standalone/NavigationProvider.tsx",
+    "./lib/navigators/turbo/index.tsx"
   ],
   "outputFileStrategy": "modules",
   "flattenOutputFiles": true,

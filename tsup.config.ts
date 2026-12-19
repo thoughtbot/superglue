@@ -5,7 +5,11 @@ export default defineConfig((options) => {
   const commonOptions: Partial<Options> = {
     entry: {
       superglue: 'lib/index.tsx',
+      turbo: 'lib/navigators/turbo/index.tsx',
     },
+    // Both entries share one copy of the core (one store module, one
+    // NavigationContext) through common chunks.
+    splitting: true,
     sourcemap: true,
     ...options,
   }

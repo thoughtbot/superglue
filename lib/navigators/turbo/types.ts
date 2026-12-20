@@ -1,9 +1,11 @@
 import { ComponentType, ReactNode } from 'react'
 import {
-  ApplicationVisit,
   ApplicationRemote,
+  BeforeSave,
   Consumer,
   NavigateTo,
+  NavigationContextProps,
+  PageKey,
   SuperglueStore,
 } from '../../types'
 
@@ -27,12 +29,36 @@ export interface TurboLike {
   cache: { exemptPageFromPreview(): void; exemptPageFromCache(): void }
 }
 
-/** What an app-initiated visit does when the response is an error. */
-export type VisitErrorHandler = (error: {
-  url: string
-  method: string
-  response?: Response
-}) => void
+/**
+ * Options for the Turbo navigator's `visit`. It's always a GET: use a
+ * `<form>` to navigate with another method, or `remote` to update the
+ * current page.
+ */
+export type TurboVisitProps = {
+  /**
+   * With `props_at` in the path: the stored page to copy as the next page
+   * before grafting the response into it. Defaults to the current page.
+   */
+  placeholderKey?: PageKey
+  /** Transforms the next page before it's saved. */
+  beforeSave?: BeforeSave<any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** UJS options; `sgReplace` or `turboAction: 'replace'` replaces history. */
+  dataset?: { [name: string]: string | undefined }
+}
+
+/**
+ * The Turbo navigator's `visit`: hands the navigation to `Turbo.visit` and
+ * returns. Turbo (or Hotwire Native) handles the rest, including errors.
+ */
+export type TurboApplicationVisit = (
+  path: string,
+  options?: TurboVisitProps
+) => void
+
+export type TurboNavigationContextProps = Omit<
+  NavigationContextProps,
+  'visit'
+> & { visit: TurboApplicationVisit }
 
 /**
  * Arguments for the Turbo navigator's `createApp`. Pages come from envelopes
@@ -52,11 +78,6 @@ export interface CreateAppArgs {
   Layout?: ComponentType<{ children?: ReactNode }>
   /** The id of the element React mounts into on Superglue pages. Defaults to `app`. */
   rootElementId?: string
-  /**
-   * Called when an app-initiated visit gets an error. By default a GET
-   * reloads the URL so the browser shows the server's error page.
-   */
-  onVisitError?: VisitErrorHandler
   /** An optional ActionCable-compatible Consumer used by `useStreamSource`. */
   cable?: Consumer
   /** Enable Redux DevTools integration. Defaults to `false`. */
@@ -67,7 +88,7 @@ export interface CreateAppResult {
   Provider: ComponentType<{ children?: ReactNode }>
   Outlet: ComponentType
   store: SuperglueStore
-  visit: ApplicationVisit
+  visit: TurboApplicationVisit
   remote: ApplicationRemote
   navigateTo: NavigateTo
   /** Removes the document listeners and unmounts React. */

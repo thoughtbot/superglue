@@ -29,7 +29,7 @@
  * with a replace visit, and `revisitOnly` keeps the page out of the cache so
  * Back fetches it.
  */
-import React, { ReactNode } from 'react'
+import React, { ReactNode, useContext } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, hydrateRoot, Root } from 'react-dom/client'
 import { Provider as ReduxProvider, useSelector } from 'react-redux'
@@ -40,7 +40,7 @@ import {
   hasPropsAt,
   removePropsAt,
 } from '../../utils'
-import { saveAndProcessPage, visit as visitThunk } from '../../action_creators'
+import { saveAndProcessPage } from '../../action_creators'
 import { webRemote } from '../../action_creators/web'
 import {
   setActivePage,
@@ -63,8 +63,6 @@ import {
   CopyTo,
   PageResponse,
   RootState,
-  VisitProps,
-  VisitResult,
 } from '../../types'
 import {
   APP_ATTRIBUTE,
@@ -77,8 +75,9 @@ import {
 import {
   CreateAppArgs,
   CreateAppResult,
+  TurboApplicationVisit,
+  TurboNavigationContextProps,
   TurboVisitAction,
-  VisitErrorHandler,
 } from './types'
 
 export * from './types'
@@ -86,16 +85,8 @@ export { ENVELOPE_SCRIPT_ID, REMOTE_ACTION } from './envelope'
 
 type WithTitle = { title?: string }
 
-/**
- * GET errors reload the URL: the browser shows the server's error page with
- * its real status. Other methods are left to the caller, so a failed submit
- * doesn't resubmit.
- */
-const defaultVisitError: VisitErrorHandler = ({ url, method }) => {
-  if (method === 'GET') window.location.href = url
-}
-
-type PendingVisit = { pageKey: string; beforeSave?: BeforeSave<any> } // eslint-disable-line @typescript-eslint/no-explicit-any
+/** A visit's `beforeSave`, waiting for the envelope Turbo renders for it. */
+type PendingSave = { pageKey: string; beforeSave?: BeforeSave<any> } // eslint-disable-line @typescript-eslint/no-explicit-any
 
 type RenderElement = (
   currentBody: HTMLElement,
@@ -105,6 +96,8 @@ type RenderElement = (
 type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
 
 type TurboClickDetail = { url: string; originalEvent: MouseEvent }
+
+type TurboVisitDetail = { url: string; action: string }
 
 type Dataset = { [name: string]: string | undefined }
 
@@ -121,13 +114,12 @@ export function createApp({
   Turbo,
   Layout = React.Fragment,
   rootElementId = 'app',
-  onVisitError = defaultVisitError,
 }: CreateAppArgs): CreateAppResult {
   const { store, extra } = createStore(devTools)
   extra.config.baseUrl = baseUrl
 
   let reactRoot: Root | null = null
-  let pendingVisit: PendingVisit | null = null
+  let pendingSave: PendingSave | null = null
 
   const currentPageKey = () => store.getState().superglue.currentPageKey
   const locationPageKey = () => urlToPageKey(window.location.href)
@@ -194,8 +186,8 @@ export function createApp({
       const pageKey = savedPageKey || locationPageKey()
       const { assets } = store.getState().superglue
       const hasReceivedPage = assets.length > 0
-      const pending = pendingVisit
-      pendingVisit = null
+      const pending = pendingSave
+      pendingSave = null
       const beforeSave =
         pending && pending.pageKey === pageKey ? pending.beforeSave : undefined
 
@@ -354,6 +346,25 @@ export function createApp({
     }
   }
 
+  /**
+   * Turbo runs one visit or form submission at a time. Another one starting
+   * (a link, Back, a restore after a native screen) means the visit that
+   * left a `beforeSave` was replaced.
+   */
+  const onVisitStarted = (event: Event) => {
+    const { url, action } = (event as CustomEvent<TurboVisitDetail>).detail
+    const isPendingVisit =
+      action !== 'restore' && urlToPageKey(url) === pendingSave?.pageKey
+
+    if (!isPendingVisit) {
+      pendingSave = null
+    }
+  }
+
+  const onSubmitStarted = () => {
+    pendingSave = null
+  }
+
   const linkWantsRemote = (link: Element) =>
     link.getAttribute('data-turbo-action') === REMOTE_ACTION &&
     isInsideReactRoot(link)
@@ -384,150 +395,51 @@ export function createApp({
   // ---------------------------------------------------------------- visits
 
   /** Hands Turbo a stored page as a self-contained envelope. */
-  const turboVisit = (pageKey: string, action: TurboVisitAction) =>
-    new Promise<void>((resolve) => {
-      document.addEventListener('turbo:load', () => resolve(), { once: true })
-      Turbo.visit(pageKey, {
-        action,
-        response: {
-          statusCode: 200,
-          redirected: false,
-          responseHTML: buildEnvelopeFor(pageKey),
-        },
-      })
+  const visitStoredPage = (pageKey: string, action: TurboVisitAction) => {
+    Turbo.visit(pageKey, {
+      action,
+      response: {
+        statusCode: 200,
+        redirected: false,
+        responseHTML: buildEnvelopeFor(pageKey),
+      },
     })
+  }
 
-  /** A GET navigation: Turbo proposes, then fetches the envelope itself. */
-  const turboGet = (url: string, action: TurboVisitAction) =>
-    new Promise<VisitResult>((resolve) => {
-      document.addEventListener(
-        'turbo:load',
-        () =>
-          resolve({
-            hasError: false,
-            pageKey: currentPageKey(),
-          } as unknown as VisitResult),
-        { once: true }
-      )
-      Turbo.visit(url, { action })
-    })
-
-  /** A non-envelope HTML answer to a Superglue request: Turbo renders it. */
-  const turboVisitWithHTML = async (
-    response: Response,
-    action: TurboVisitAction
-  ) => {
-    const responseHTML = await response.text()
-    const url = new URL(urlToPageKey(response.url), baseUrl).toString()
-
-    await new Promise<void>((resolve) => {
-      document.addEventListener('turbo:load', () => resolve(), { once: true })
-      Turbo.visit(url, {
-        action,
-        response: {
-          statusCode: response.status,
-          redirected: response.redirected,
-          responseHTML,
-        },
-      })
-    })
+  const actionFor = (dataset?: Dataset): TurboVisitAction => {
+    const isReplace = !!dataset?.sgReplace || dataset?.turboAction === 'replace'
+    return isReplace ? 'replace' : 'advance'
   }
 
   /**
-   * An explicit advance/replace wins; otherwise a redirect back to the
-   * current URL replaces it, as Turbo does for its own form submissions.
+   * A GET, handed to Turbo. It doesn't wait for anything: Turbo (or Hotwire
+   * Native) owns the navigation, including its errors. `beforeSave` waits
+   * in `pendingSave` for the envelope Turbo renders for this URL.
    */
-  const visitActionFor = (url: string, dataset?: Dataset): TurboVisitAction => {
-    const requested = dataset?.turboAction
-    const isSameLocation =
-      new URL(url, baseUrl).href === new URL(window.location.href).href
-
-    if (requested === 'advance' || requested === 'replace') {
-      return requested
-    } else if (dataset?.sgReplace || isSameLocation) {
-      return 'replace'
-    } else {
-      return 'advance'
-    }
-  }
-
-  const visitWithGet = async (
-    visitPath: string,
-    options: NonNullable<Parameters<ApplicationVisit>[1]>
-  ) => {
-    const { placeholderKey, beforeSave, body, dataset } = options
+  const visit: TurboApplicationVisit = (visitPath, options = {}) => {
+    const { placeholderKey, beforeSave, dataset } = options
     const placeholder = urlToPageKey(placeholderKey || currentPageKey())
     const isPlaceholderVisit = hasPropsAt(visitPath) && hasPage(placeholder)
     const url = new URL(visitPath, baseUrl)
-    if (body instanceof FormData || body instanceof URLSearchParams) {
-      new URLSearchParams(body as URLSearchParams).forEach((value, key) =>
-        url.searchParams.set(key, value)
-      )
-    }
-    const isReplace = !!dataset?.sgReplace || dataset?.turboAction === 'replace'
-    const action = isReplace ? 'replace' : 'advance'
+    const action = actionFor(dataset)
 
     if (isPlaceholderVisit) {
-      // Show the placeholder under the clean URL first (no request until
-      // native starts the visit), then graft the subtree with JSON.
       const nextPageKey = urlToPageKey(url.toString())
       if (nextPageKey !== placeholder) {
         store.dispatch(copyPage({ from: placeholder, to: nextPageKey }))
       }
-      await turboVisit(nextPageKey, action)
-      await webRemote(store, url.toString(), {
+      visitStoredPage(nextPageKey, action)
+      void webRemote(store, url.toString(), {
         pageKey: nextPageKey,
         beforeSave,
-      })
-      return { hasError: false, pageKey: nextPageKey } as VisitResult
+      }).catch(() => undefined)
     } else {
       const cleanUrl = hasPropsAt(visitPath)
         ? removePropsAt(url.toString())
         : url.toString()
-      pendingVisit = { pageKey: urlToPageKey(cleanUrl), beforeSave }
-      return turboGet(cleanUrl, action)
+      pendingSave = { pageKey: urlToPageKey(cleanUrl), beforeSave }
+      Turbo.visit(cleanUrl, { action })
     }
-  }
-
-  const visit: ApplicationVisit = async (visitPath, options = {}) => {
-    const method = (options.method || 'GET').toUpperCase()
-
-    if (method === 'GET') {
-      return visitWithGet(visitPath, options)
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { dataset, ...visitOptions } = options
-    const result = (await store.dispatch(
-      visitThunk(visitPath, visitOptions as VisitProps)
-    )) as VisitResult & { response?: Response }
-
-    if (result.hasError) {
-      const { response } = result
-      const contentType = response?.headers.get('content-type') || ''
-      const isHTMLAnswer =
-        !!response && response.ok && contentType.startsWith('text/html')
-
-      if (isHTMLAnswer) {
-        const url = new URL(urlToPageKey(response.url), baseUrl).toString()
-        await turboVisitWithHTML(response, visitActionFor(url, dataset))
-      } else {
-        const url = response?.url || visitPath
-        onVisitError({
-          url: new URL(urlToPageKey(url), baseUrl).toString(),
-          method,
-          response,
-        })
-      }
-    } else if (result.needsRefresh) {
-      window.location.href = result.pageKey
-    } else if (result.redirected) {
-      await turboVisit(result.pageKey, visitActionFor(result.pageKey, dataset))
-    } else {
-      // Saved onto the current page (a 422, a render): no history change.
-      document.title = titleFor(result.pageKey)
-    }
-    return result
   }
 
   const remote: ApplicationRemote = (remotePath, options = {}) => {
@@ -543,7 +455,7 @@ export function createApp({
     if (action === 'none' || !hasPage(nextPageKey)) {
       return false
     } else {
-      void turboVisit(nextPageKey, action === 'push' ? 'advance' : 'replace')
+      visitStoredPage(nextPageKey, action === 'push' ? 'advance' : 'replace')
       return true
     }
   }
@@ -624,7 +536,16 @@ export function createApp({
 
     return (
       <NavigationContext.Provider
-        value={{ pageKey, search, navigateTo, copyTo, visit, remote }}
+        value={{
+          pageKey,
+          search,
+          navigateTo,
+          copyTo,
+          // The context's type is shared with the standalone navigator;
+          // useTurboNavigation() reads it with this visit's type.
+          visit: visit as unknown as ApplicationVisit,
+          remote,
+        }}
       >
         {children}
       </NavigationContext.Provider>
@@ -649,6 +570,8 @@ export function createApp({
   document.addEventListener('turbo:load', followRedirectedLocation)
   document.addEventListener('turbo:click', onTurboClick)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
+  document.addEventListener('turbo:visit', onVisitStarted)
+  document.addEventListener('turbo:submit-start', onSubmitStarted)
   document.addEventListener('submit', onSubmit)
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
@@ -665,6 +588,8 @@ export function createApp({
     document.removeEventListener('turbo:load', followRedirectedLocation)
     document.removeEventListener('turbo:click', onTurboClick)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
+    document.removeEventListener('turbo:visit', onVisitStarted)
+    document.removeEventListener('turbo:submit-start', onSubmitStarted)
     document.removeEventListener('submit', onSubmit)
     reactRoot?.unmount()
     reactRoot = null
@@ -680,4 +605,9 @@ export function createApp({
     uninstall,
     isMounted: () => reactRoot !== null,
   }
+}
+
+/** The navigation context, typed for the Turbo navigator's `visit`. */
+export function useTurboNavigation(): TurboNavigationContextProps {
+  return useContext(NavigationContext) as unknown as TurboNavigationContextProps
 }

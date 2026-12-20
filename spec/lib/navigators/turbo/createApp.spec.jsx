@@ -58,6 +58,26 @@ function buildTurbo() {
   }
 }
 
+// Turbo dispatches turbo:visit when a visit starts.
+function startTurboVisit(path, action = 'advance') {
+  document.dispatchEvent(
+    new CustomEvent('turbo:visit', {
+      detail: { url: new URL(path, window.location.href).href, action },
+    })
+  )
+}
+
+// Turbo renders the next page: turbo:before-render, at the new URL.
+async function renderNextEnvelope(path, heading) {
+  const newBody = document.createElement('body')
+  newBody.innerHTML = envelopeHTML(buildPageResponse(heading))
+  const event = turboRenderEvent(newBody, vi.fn())
+  document.dispatchEvent(event)
+  window.history.replaceState({}, '', path)
+  await event.detail.render(document.body, newBody)
+  return event
+}
+
 function bootApp(Turbo) {
   app = createApp({
     Turbo,
@@ -175,6 +195,63 @@ describe('createApp (turbo navigator)', () => {
     expect(fetchMock.called('begin:http://localhost:3000/posts/1/like')).toBe(
       true
     )
+  })
+
+  it('hands a GET visit to Turbo and returns nothing', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    const Turbo = buildTurbo()
+    bootApp(Turbo)
+
+    const returned = app.visit('/posts/2', { dataset: { sgReplace: 'true' } })
+
+    expect(returned).toBeUndefined()
+    expect(Turbo.visit).toHaveBeenCalledWith('http://localhost:3000/posts/2', {
+      action: 'replace',
+    })
+  })
+
+  it('applies a visit beforeSave to the envelope Turbo renders for it', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    const beforeSave = vi.fn((prev, next) => {
+      next.data.heading = next.data.heading + ' (merged)'
+      return next
+    })
+
+    app.visit('/posts/2', { beforeSave })
+    await renderNextEnvelope('/posts/2', 'Page two')
+
+    expect(beforeSave).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Page two (merged)')).toBeTruthy()
+  })
+
+  it('drops a pending beforeSave when another visit starts', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    const beforeSave = vi.fn((prev, next) => next)
+
+    app.visit('/posts/2', { beforeSave })
+    startTurboVisit('/posts/3')
+    startTurboVisit('/posts/2')
+    await renderNextEnvelope('/posts/2', 'Page two')
+
+    expect(beforeSave).not.toHaveBeenCalled()
+  })
+
+  it('drops a pending beforeSave when a form submission starts', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    const beforeSave = vi.fn((prev, next) => next)
+
+    app.visit('/posts/2', { beforeSave })
+    document.dispatchEvent(new CustomEvent('turbo:submit-start'))
+    await renderNextEnvelope('/posts/2', 'Page two')
+
+    expect(beforeSave).not.toHaveBeenCalled()
   })
 
   it('leaves a form that is not sg:remote to Turbo', () => {

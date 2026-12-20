@@ -189,6 +189,36 @@ describe('createApp (turbo navigator)', () => {
     expect(app.navigateTo('/missing')).toBe(false)
   })
 
+  it('sends sg:remote links through the remote buildRemote returns', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    const appRemote = vi.fn(() => Promise.resolve({ hasError: false }))
+    const buildRemote = vi.fn(() => appRemote)
+    app = createApp({
+      Turbo: buildTurbo(),
+      baseUrl: window.location.origin,
+      mapping: { 'posts/index': PostsIndex },
+      buildRemote,
+    })
+    const link = screen.getByText('like')
+    const originalEvent = new MouseEvent('click', { cancelable: true })
+
+    link.dispatchEvent(
+      new CustomEvent('turbo:click', {
+        bubbles: true,
+        cancelable: true,
+        detail: { url: 'http://localhost:3000/posts/1/like', originalEvent },
+      })
+    )
+
+    expect(buildRemote).toHaveBeenCalledWith({ remote: expect.any(Function) })
+    expect(appRemote).toHaveBeenCalledWith(
+      'http://localhost:3000/posts/1/like',
+      expect.objectContaining({ pageKey: '/posts' })
+    )
+    expect(app.remote).toBe(appRemote)
+  })
+
   it('makes an sg:remote link a remote instead of a visit', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))

@@ -3,9 +3,12 @@ import {
   ApplicationRemote,
   BeforeSave,
   Consumer,
+  ErrorResult,
   NavigateTo,
   NavigationContextProps,
   PageKey,
+  RemoteProps,
+  Result,
   SuperglueStore,
 } from '../../types'
 
@@ -61,6 +64,22 @@ export type TurboNavigationContextProps = Omit<
 > & { visit: TurboApplicationVisit }
 
 /**
+ * Wraps Superglue's `remote`, e.g. for a progress bar or app-wide error
+ * handling. The navigator, `sg:remote` links and forms, and the navigation
+ * context all use what it returns. `visit` needs no wrapper: Turbo owns
+ * navigation, its progress and its errors.
+ */
+export interface BuildRemote {
+  (context: {
+    /** Pre-bound remote. Returns a discriminated result. */
+    remote: (
+      path: string,
+      options?: RemoteProps
+    ) => Promise<Result | ErrorResult>
+  }): ApplicationRemote
+}
+
+/**
  * Arguments for the Turbo navigator's `createApp`. Pages come from envelopes
  * in the HTML Turbo renders, so there's no `initialPage` or `path`.
  */
@@ -78,6 +97,8 @@ export interface CreateAppArgs {
   Layout?: ComponentType<{ children?: ReactNode }>
   /** The id of the element React mounts into on Superglue pages. Defaults to `app`. */
   rootElementId?: string
+  /** Wraps `remote`; see {@link BuildRemote}. */
+  buildRemote?: BuildRemote
   /** An optional ActionCable-compatible Consumer used by `useStreamSource`. */
   cable?: Consumer
   /** Enable Redux DevTools integration. Defaults to `false`. */

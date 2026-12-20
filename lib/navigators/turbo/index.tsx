@@ -62,6 +62,7 @@ import {
   NavigateTo,
   CopyTo,
   PageResponse,
+  RemoteProps,
   RootState,
 } from '../../types'
 import {
@@ -121,6 +122,7 @@ export function createApp({
   Turbo,
   Layout = React.Fragment,
   rootElementId = 'app',
+  buildRemote,
 }: CreateAppArgs): CreateAppResult {
   const { store, extra } = createStore(devTools)
   extra.config.baseUrl = baseUrl
@@ -478,11 +480,18 @@ export function createApp({
     Turbo.visit(cleanUrl, { action: actionFor(dataset) })
   }
 
-  const remote: ApplicationRemote = (remotePath, options = {}) => {
+  const boundRemote = (remotePath: string, options?: RemoteProps) =>
+    webRemote(store, remotePath, options)
+
+  const defaultRemote: ApplicationRemote = (remotePath, options = {}) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { dataset, ...remoteOptions } = options
-    return webRemote(store, remotePath, remoteOptions)
+    return boundRemote(remotePath, remoteOptions)
   }
+
+  const remote: ApplicationRemote = buildRemote
+    ? buildRemote({ remote: boundRemote })
+    : defaultRemote
 
   // Navigation without a request.
   const navigateTo: NavigateTo = (navPath, { action = 'push' } = {}) => {

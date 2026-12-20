@@ -1,4 +1,4 @@
-import { describe, expect, afterEach, it } from 'vitest'
+import { describe, expect, afterEach, it, vi } from 'vitest'
 import fetchMock from 'fetch-mock'
 import { saveAndProcessPage } from '../../lib/action_creators'
 import { saveResponse } from '../../lib/actions'
@@ -567,10 +567,6 @@ describe('page', () => {
             }),
           },
         },
-        {
-          type: '@@superglue/GRAFTING_SUCCESS',
-          payload: expect.any(Object),
-        },
       ]
 
       fetchMock.mock('https://example.com/foo?props_at=body&format=json', {
@@ -626,86 +622,6 @@ describe('page', () => {
 
       return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
         global.fetch = prevFetch
-        expect(allSuperglueActions(store)).toEqual(expectedActions)
-      })
-    })
-
-    it('handles deferments on the page and fires user defined success', () => {
-      const store = buildStore({
-        ...initialState(),
-        pages: {
-          '/foo': {
-            fragments: [],
-          },
-        },
-      })
-
-      const page = {
-        data: { heading: 'Some heading 2', body: {} },
-        csrfToken: 'token',
-        assets: [],
-        fragments: [],
-        defers: [
-          {
-            url: '/foo?props_at=body',
-            type: 'auto',
-            successAction: 'FOOBAR',
-          },
-        ],
-      }
-
-      const expectedActions = [
-        {
-          type: '@@superglue/SAVE_RESPONSE',
-          payload: {
-            pageKey: '/foo',
-            page: withoutFragmentsIndex(page),
-          },
-        },
-        {
-          type: '@@superglue/BEFORE_REMOTE',
-          payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/BEFORE_FETCH',
-          payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/RECEIVE_RESPONSE',
-          payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/SAVE_RESPONSE',
-          payload: {
-            pageKey: '/foo',
-            page: expect.objectContaining({
-              body: 'success',
-              savedAt: expect.any(Number),
-            }),
-          },
-        },
-        {
-          type: 'FOOBAR',
-          payload: expect.any(Object),
-        },
-      ]
-
-      fetchMock.mock('https://example.com/foo?props_at=body&format=json', {
-        body: JSON.stringify({
-          data: 'success',
-          action: 'graft',
-          path: 'body',
-          csrfToken: 'token',
-          fragments: [],
-          assets: [],
-          defers: [],
-        }),
-        headers: {
-          'content-type': 'application/json',
-        },
-      })
-
-      return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
         expect(allSuperglueActions(store)).toEqual(expectedActions)
       })
     })
@@ -817,7 +733,9 @@ describe('page', () => {
 
     //TODO: add tests for when type is mannual
 
-    it('fires a GRAFTING_ERROR when a fetch fails', () => {
+    it('warns when a deferment fetch fails', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
       const store = buildStore({
         ...initialState(),
         pages: {
@@ -852,15 +770,6 @@ describe('page', () => {
         {
           type: '@@superglue/ERROR',
           payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/GRAFTING_ERROR',
-          payload: {
-            url: '/some_defered_request?props_at=body',
-            pageKey: '/foo',
-            err: expect.any(Object),
-            keyPath: 'body',
-          },
         },
       ]
 
@@ -871,10 +780,17 @@ describe('page', () => {
 
       return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
         expect(allSuperglueActions(store)).toEqual(expectedActions)
+        expect(warn).toHaveBeenCalledWith(
+          'Superglue could not load the deferment at /some_defered_request?props_at=body',
+          expect.anything()
+        )
+        warn.mockRestore()
       })
     })
 
-    it('fires a GRAFTING_ERROR when a fetch gets an error response', () => {
+    it('warns when a deferment fetch gets an error response', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
       const store = buildStore({
         ...initialState(),
         pages: {
@@ -909,15 +825,6 @@ describe('page', () => {
         {
           type: '@@superglue/ERROR',
           payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/GRAFTING_ERROR',
-          payload: {
-            url: '/some_defered_request?props_at=body',
-            pageKey: '/foo',
-            err: expect.any(Object),
-            keyPath: 'body',
-          },
         },
       ]
 
@@ -932,69 +839,11 @@ describe('page', () => {
 
       return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
         expect(allSuperglueActions(store)).toEqual(expectedActions)
-      })
-    })
-
-    it('fires a user defined error when a fetch fails', () => {
-      const store = buildStore({
-        ...initialState(),
-        pages: {
-          '/foo': {},
-        },
-      })
-
-      const page = {
-        data: { heading: 'Some heading 2' },
-        csrfToken: 'token',
-        assets: [],
-        fragments: [],
-        defers: [
-          {
-            url: '/some_defered_request?props_at=body',
-            type: 'auto',
-            failAction: 'FOOBAR',
-          },
-        ],
-      }
-
-      const expectedActions = [
-        {
-          type: '@@superglue/SAVE_RESPONSE',
-          payload: {
-            pageKey: '/foo',
-            page: withoutFragmentsIndex(page),
-          },
-        },
-        {
-          type: '@@superglue/BEFORE_REMOTE',
-          payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/BEFORE_FETCH',
-          payload: expect.any(Object),
-        },
-        {
-          type: '@@superglue/ERROR',
-          payload: expect.any(Object),
-        },
-        {
-          type: 'FOOBAR',
-          payload: {
-            url: '/some_defered_request?props_at=body',
-            pageKey: '/foo',
-            err: expect.any(Object),
-            keyPath: 'body',
-          },
-        },
-      ]
-
-      fetchMock.mock(
-        'https://example.com/some_defered_request?props_at=body&format=json',
-        500
-      )
-
-      return store.dispatch(saveAndProcessPage('/foo', page)).then(() => {
-        expect(allSuperglueActions(store)).toEqual(expectedActions)
+        expect(warn).toHaveBeenCalledWith(
+          'Superglue could not load the deferment at /some_defered_request?props_at=body',
+          expect.anything()
+        )
+        warn.mockRestore()
       })
     })
 

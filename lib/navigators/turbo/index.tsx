@@ -37,7 +37,7 @@ import { createStore } from '../../store'
 import {
   urlToPageKey,
   needsRefresh,
-  hasPropsAt,
+  propsAtParam,
   removePropsAt,
 } from '../../utils'
 import { saveAndProcessPage } from '../../action_creators'
@@ -86,7 +86,12 @@ export { ENVELOPE_SCRIPT_ID, REMOTE_ACTION } from './envelope'
 type WithTitle = { title?: string }
 
 /** A visit's `beforeSave`, waiting for the envelope Turbo renders for it. */
-type PendingSave = { pageKey: string; beforeSave?: BeforeSave<any> } // eslint-disable-line @typescript-eslint/no-explicit-any
+type PendingSave = {
+  pageKey: string
+  beforeSave?: BeforeSave<any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** A dig: `props_at` goes on the request only; the graft lands in a copy of `placeholder`. */
+  dig?: { propsAt: string; placeholder: string }
+}
 
 type RenderElement = (
   currentBody: HTMLElement,
@@ -98,6 +103,8 @@ type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
 type TurboClickDetail = { url: string; originalEvent: MouseEvent }
 
 type TurboVisitDetail = { url: string; action: string }
+
+type TurboFetchRequestDetail = { url: URL }
 
 type Dataset = { [name: string]: string | undefined }
 
@@ -186,14 +193,23 @@ export function createApp({
       const pageKey = savedPageKey || locationPageKey()
       const { assets } = store.getState().superglue
       const hasReceivedPage = assets.length > 0
-      const pending = pendingSave
+      const pending = pendingSave?.pageKey === pageKey ? pendingSave : null
       pendingSave = null
-      const beforeSave =
-        pending && pending.pageKey === pageKey ? pending.beforeSave : undefined
+      const dig = pending?.dig
+      const isGraft = page.action === 'graft'
+      const canLandGraft = !!dig && hasPage(dig.placeholder)
 
       if (hasReceivedPage && needsRefresh(assets, page.assets)) {
         window.location.reload()
+      } else if (isGraft && !canLandGraft) {
+        // A graft we didn't ask for has no page to land in. The URL is the
+        // clean one, so a full load renders the whole page.
+        window.location.reload()
       } else {
+        if (isGraft && dig && dig.placeholder !== pageKey) {
+          store.dispatch(copyPage({ from: dig.placeholder, to: pageKey }))
+        }
+        const beforeSave = pending?.beforeSave
         store.dispatch(receiveResponse({ pageKey, response: page }))
         store.dispatch(saveAndProcessPage(pageKey, page, { beforeSave }))
         if ('csrfToken' in page && page.csrfToken) {
@@ -365,6 +381,28 @@ export function createApp({
     pendingSave = null
   }
 
+  /**
+   * A dig's request: add props_at so the envelope carries a graft. Turbo
+   * reads `detail.url` back before fetching; it's replaced, not mutated, so
+   * the visit's own location (history, cache) keeps the clean URL. Frame
+   * and prefetch requests target their element, not the document.
+   */
+  const onBeforeFetchRequest = (event: Event) => {
+    const detail = (event as CustomEvent<TurboFetchRequestDetail>).detail
+    const dig = pendingSave?.dig
+    const isDigRequest =
+      !!dig &&
+      event.target === document.documentElement &&
+      urlToPageKey(detail.url.href) === pendingSave?.pageKey &&
+      !detail.url.searchParams.has('props_at')
+
+    if (dig && isDigRequest) {
+      const digUrl = new URL(detail.url.href)
+      digUrl.searchParams.set('props_at', dig.propsAt)
+      detail.url = digUrl
+    }
+  }
+
   const linkWantsRemote = (link: Element) =>
     link.getAttribute('data-turbo-action') === REMOTE_ACTION &&
     isInsideReactRoot(link)
@@ -419,27 +457,25 @@ export function createApp({
   const visit: TurboApplicationVisit = (visitPath, options = {}) => {
     const { placeholderKey, beforeSave, dataset } = options
     const placeholder = urlToPageKey(placeholderKey || currentPageKey())
-    const isPlaceholderVisit = hasPropsAt(visitPath) && hasPage(placeholder)
-    const url = new URL(visitPath, baseUrl)
-    const action = actionFor(dataset)
+    const propsAt = propsAtParam(visitPath)
+    const cleanUrl = new URL(removePropsAt(visitPath), baseUrl).toString()
+    const pageKey = urlToPageKey(cleanUrl)
+    const isDig = !!propsAt && hasPage(placeholder)
 
-    if (isPlaceholderVisit) {
-      const nextPageKey = urlToPageKey(url.toString())
-      if (nextPageKey !== placeholder) {
-        store.dispatch(copyPage({ from: placeholder, to: nextPageKey }))
-      }
-      visitStoredPage(nextPageKey, action)
-      void webRemote(store, url.toString(), {
-        pageKey: nextPageKey,
-        beforeSave,
-      }).catch(() => undefined)
-    } else {
-      const cleanUrl = hasPropsAt(visitPath)
-        ? removePropsAt(url.toString())
-        : url.toString()
-      pendingSave = { pageKey: urlToPageKey(cleanUrl), beforeSave }
-      Turbo.visit(cleanUrl, { action })
+    if (propsAt && !isDig && process.env.NODE_ENV !== 'production') {
+      console.warn(
+        `[superglue] No placeholder page at ${placeholder}; props_at is ignored and ${pageKey} is visited in full.`
+      )
     }
+
+    // The URL Turbo visits (history, cache, native) stays clean; a dig adds
+    // props_at to the request only (see onBeforeFetchRequest).
+    pendingSave = {
+      pageKey,
+      beforeSave,
+      dig: isDig ? { propsAt, placeholder } : undefined,
+    }
+    Turbo.visit(cleanUrl, { action: actionFor(dataset) })
   }
 
   const remote: ApplicationRemote = (remotePath, options = {}) => {
@@ -572,6 +608,7 @@ export function createApp({
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', onVisitStarted)
   document.addEventListener('turbo:submit-start', onSubmitStarted)
+  document.addEventListener('turbo:before-fetch-request', onBeforeFetchRequest)
   document.addEventListener('submit', onSubmit)
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
@@ -590,6 +627,10 @@ export function createApp({
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
     document.removeEventListener('turbo:visit', onVisitStarted)
     document.removeEventListener('turbo:submit-start', onSubmitStarted)
+    document.removeEventListener(
+      'turbo:before-fetch-request',
+      onBeforeFetchRequest
+    )
     document.removeEventListener('submit', onSubmit)
     reactRoot?.unmount()
     reactRoot = null

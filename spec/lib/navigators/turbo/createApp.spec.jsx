@@ -5,7 +5,7 @@ import { screen } from '@testing-library/react'
 import { createApp } from '../../../../lib/navigators/turbo'
 import { ENVELOPE_SCRIPT_ID } from '../../../../lib/navigators/turbo/envelope'
 import { NavigationContext, useContent } from '../../../../lib/index'
-import { buildSaveResponse } from '../../../support/store'
+import { buildSaveResponse, buildGraftResponse } from '../../../support/store'
 
 let app = null
 
@@ -67,10 +67,27 @@ function startTurboVisit(path, action = 'advance') {
   )
 }
 
+// Turbo's request for a visit: turbo:before-fetch-request from the document
+// (frames and prefetches dispatch it from their element).
+function fetchRequestFor(path, target = document.documentElement) {
+  const originalUrl = new URL(path, window.location.href)
+  const event = new CustomEvent('turbo:before-fetch-request', {
+    bubbles: true,
+    cancelable: true,
+    detail: { url: originalUrl, fetchOptions: {} },
+  })
+  target.dispatchEvent(event)
+  return { event, originalUrl }
+}
+
 // Turbo renders the next page: turbo:before-render, at the new URL.
-async function renderNextEnvelope(path, heading) {
+async function renderNextEnvelope(path, headingOrPage) {
+  const page =
+    typeof headingOrPage === 'string'
+      ? buildPageResponse(headingOrPage)
+      : headingOrPage
   const newBody = document.createElement('body')
-  newBody.innerHTML = envelopeHTML(buildPageResponse(heading))
+  newBody.innerHTML = envelopeHTML(page)
   const event = turboRenderEvent(newBody, vi.fn())
   document.dispatchEvent(event)
   window.history.replaceState({}, '', path)
@@ -252,6 +269,81 @@ describe('createApp (turbo navigator)', () => {
     await renderNextEnvelope('/posts/2', 'Page two')
 
     expect(beforeSave).not.toHaveBeenCalled()
+  })
+
+  describe('digging (props_at with a placeholder)', () => {
+    it('visits the clean URL and adds props_at to its request only', () => {
+      window.history.replaceState({}, '', '/posts')
+      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+      const Turbo = buildTurbo()
+      bootApp(Turbo)
+
+      app.visit('/posts/2?props_at=data.heading')
+      const { event, originalUrl } = fetchRequestFor('/posts/2')
+
+      expect(Turbo.visit).toHaveBeenCalledWith(
+        'http://localhost:3000/posts/2',
+        { action: 'advance' }
+      )
+      expect(event.detail.url.searchParams.get('props_at')).toEqual(
+        'data.heading'
+      )
+      expect(originalUrl.href).toEqual('http://localhost:3000/posts/2')
+    })
+
+    it('leaves frame and prefetch requests alone', () => {
+      window.history.replaceState({}, '', '/posts')
+      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+      bootApp(buildTurbo())
+      const link = document.createElement('a')
+      document.body.append(link)
+
+      app.visit('/posts/2?props_at=data.heading')
+      const { event } = fetchRequestFor('/posts/2', link)
+
+      expect(event.detail.url.searchParams.has('props_at')).toBe(false)
+    })
+
+    it('copies the placeholder and saves the graft into it with beforeSave', async () => {
+      window.history.replaceState({}, '', '/posts')
+      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+      bootApp(buildTurbo())
+      const beforeSave = vi.fn((prev, next) => {
+        next.data.heading = next.data.heading + ' (merged)'
+        return next
+      })
+
+      app.visit('/posts/2?props_at=data.heading', { beforeSave })
+      fetchRequestFor('/posts/2')
+      await renderNextEnvelope(
+        '/posts/2',
+        buildGraftResponse({
+          componentIdentifier: 'posts/index',
+          data: 'Dug heading',
+          path: 'data.heading',
+        })
+      )
+      const { pages } = app.store.getState()
+
+      expect(beforeSave).toHaveBeenCalledTimes(1)
+      expect(screen.getByText('Dug heading (merged)')).toBeTruthy()
+      expect(pages['/posts'].data.heading).toEqual('All posts')
+    })
+
+    it('visits in full when the placeholder is not stored', () => {
+      window.history.replaceState({}, '', '/posts')
+      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+      bootApp(buildTurbo())
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      app.visit('/posts/2?props_at=data.heading', {
+        placeholderKey: '/missing',
+      })
+      const { event } = fetchRequestFor('/posts/2')
+
+      expect(event.detail.url.searchParams.has('props_at')).toBe(false)
+      expect(console.warn).toHaveBeenCalled()
+    })
   })
 
   it('leaves a form that is not sg:remote to Turbo', () => {

@@ -177,20 +177,17 @@ describe('createApp (turbo navigator)', () => {
     )
   })
 
-  it('submits a non-GET form inside the root as a Superglue visit', () => {
+  it('leaves a form that is not sg:remote to Turbo', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     bootApp(buildTurbo())
-    fetchMock.mock('begin:http://localhost:3000/posts', {
-      body: JSON.stringify(buildPageResponse('Created')),
-      headers: { 'content-type': 'application/json' },
-    })
+    fetchMock.mock('*', 500)
     const form = document.querySelector('form')
     const event = new Event('submit', { bubbles: true, cancelable: true })
 
     form.dispatchEvent(event)
 
-    expect(event.defaultPrevented).toBe(true)
-    expect(fetchMock.lastOptions().method).toEqual('POST')
+    expect(event.defaultPrevented).toBe(false)
+    expect(fetchMock.called()).toBe(false)
   })
 })

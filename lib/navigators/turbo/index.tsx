@@ -549,11 +549,10 @@ export function createApp({
   }
 
   /**
-   * Forms inside the React root: `sg:remote` forms (on the form or its
-   * submitter) become a `remote`, other non-GET forms a Superglue visit.
-   * Turbo's own submit listener always runs after this one (it re-adds
-   * itself on each submit) and skips events whose default is prevented.
-   * GET forms and forms on plain pages are left to Turbo.
+   * `sg:remote` forms (on the form or its submitter) inside the React root
+   * become a `remote`. Turbo's own submit listener always runs after this
+   * one (it re-adds itself on each submit) and skips events whose default
+   * is prevented. Every other form is Turbo's.
    */
   const onSubmit = (event: SubmitEvent) => {
     const form = event.target
@@ -575,8 +574,6 @@ export function createApp({
       form.getAttribute('data-turbo-action')
     const action = submitter?.getAttribute('formaction') || form.action
     const wantsRemote = isOwnForm && turboAction === REMOTE_ACTION
-    const wantsVisit =
-      isOwnForm && !wantsRemote && method !== 'DIALOG' && method !== 'GET'
 
     if (wantsRemote) {
       event.preventDefault()
@@ -592,11 +589,6 @@ export function createApp({
       } else {
         void remote(action, { method, body, pageKey }).catch(() => undefined)
       }
-    } else if (wantsVisit) {
-      event.preventDefault()
-      const body = new FormData(form, submitter)
-      const dataset = { ...form.dataset, ...submitter?.dataset }
-      void visit(action, { method, body, dataset }).catch(() => undefined)
     }
   }
 

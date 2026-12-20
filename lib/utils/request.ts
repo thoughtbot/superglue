@@ -43,19 +43,23 @@ export function validateResponse(args: ParsedResponse): ParsedResponse {
   }
 }
 
+function warnOnNotAcceptable(rsp: Response): void {
+  if (rsp.status === 406) {
+    console.error(
+      "Superglue encountered a 406 Not Acceptable response. This can happen if you used respond_to and didn't specify format.json in the block. Try adding it to your respond_to. For example:\n\n" +
+        'respond_to do |format|\n' +
+        '  format.html\n' +
+        '  format.json\n' +
+        '  format.csv\n' +
+        'end'
+    )
+  }
+}
+
 export function handleServerErrors(args: ParsedResponse): ParsedResponse {
   const { rsp } = args
   if (!rsp.ok && rsp.status !== 422) {
-    if (rsp.status === 406) {
-      console.error(
-        "Superglue encountered a 406 Not Acceptable response. This can happen if you used respond_to and didn't specify format.json in the block. Try adding it to your respond_to. For example:\n\n" +
-          'respond_to do |format|\n' +
-          '  format.html\n' +
-          '  format.json\n' +
-          '  format.csv\n' +
-          'end'
-      )
-    }
+    warnOnNotAcceptable(rsp)
     const error = new SuperglueResponseError(rsp.statusText)
     error.response = rsp
     throw error
@@ -138,10 +142,13 @@ export function argsForFetch(
 }
 
 export function extractJSON(rsp: Response): PromiseLike<ParsedResponse> {
-  // A successful answer that isn't JSON (e.g. a plain HTML page) is an
-  // invalid response with its body unread, so the caller can still use it.
-  if (rsp.ok && !isValidContent(rsp)) {
-    const error = new SuperglueResponseError('Invalid Superglue Response')
+  // An answer that isn't JSON (a plain HTML page, an error page from Rails
+  // or a proxy) is an invalid response with its body unread, so the caller
+  // can still use it.
+  if (!isValidContent(rsp)) {
+    warnOnNotAcceptable(rsp)
+    const message = rsp.ok ? 'Invalid Superglue Response' : rsp.statusText
+    const error = new SuperglueResponseError(message)
     error.response = rsp
     return Promise.reject(error)
   }

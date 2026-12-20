@@ -143,6 +143,22 @@ describe('webVisit', () => {
     expect(result.response.bodyUsed).toBe(false)
     expect(await result.response.text()).toContain('plain page')
   })
+
+  it('resolves with hasError: true and an unread body on an HTML error page', async () => {
+    const store = buildStore(initialState())
+    fetchMock.mock('https://example.com/foo?format=json', {
+      status: 500,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+      body: '<html><body>We are sorry, but something went wrong.</body></html>',
+    })
+
+    const result = await webVisit(store, '/foo')
+
+    expect(result.hasError).toBe(true)
+    expect(result.response.status).toEqual(500)
+    expect(result.response.bodyUsed).toBe(false)
+    expect(await result.response.text()).toContain('something went wrong')
+  })
 })
 
 describe('webRemote', () => {

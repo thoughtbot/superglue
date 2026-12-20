@@ -1,3 +1,5 @@
+import { ThunkAction } from 'redux-thunk'
+import { Action } from '@reduxjs/toolkit'
 import {
   urlToPageKey,
   getIn,
@@ -6,13 +8,15 @@ import {
   normalizeResponse,
   KeyPathError,
 } from '../utils'
-import { saveResponse, saveFragment } from '../actions'
+import { saveResponse, saveFragment, updateContent } from '../actions'
 import { remote } from './requests'
 import {
   SaveAndProcessPageThunk,
   DefermentThunk,
   Defer,
   JSONMappable,
+  JSONValue,
+  Keypath,
   PageResponse,
   Page,
   BeforeSave,
@@ -20,9 +24,95 @@ import {
   AllFragments,
   GraftResponse,
   SaveResponse,
+  RootState,
+  ExtraArgument,
 } from '../types'
 import { handleStreamResponse } from './stream'
 import { createProxy, unproxy } from '../utils/proxy'
+
+/**
+ * Finds who holds the node at `path`: the page, or the fragment the path
+ * passes through last, with the path relative to it. An empty relative path
+ * means the node is that fragment.
+ */
+function findNodeOwner(
+  page: Page,
+  fragments: AllFragments,
+  path: Keypath
+): { fragmentId?: string; relativePath: string } {
+  const segments = path.split('.')
+  let root: JSONMappable = page
+  let fragmentId: string | undefined
+  let start = 0
+
+  segments.forEach((_, index) => {
+    const node = getIn(root, segments.slice(start, index + 1).join('.'))
+
+    if (isFragmentRef(node)) {
+      fragmentId = node.__id
+      root = fragments[fragmentId]
+      start = index + 1
+    }
+  })
+
+  return { fragmentId, relativePath: segments.slice(start).join('.') }
+}
+
+/**
+ * Puts a deferment's failed value in place of its node, in the fragment
+ * that holds it if there is one.
+ */
+function replaceWithFailed(
+  pageKey: string,
+  path: Keypath,
+  failed: JSONValue
+): ThunkAction<void, RootState, ExtraArgument, Action> {
+  return (dispatch, getState) => {
+    const { pages, fragments } = getState()
+    const page = pages[pageKey]
+
+    if (!page) {
+      // The page was removed while the deferment was in flight.
+      return
+    }
+
+    let owner: { fragmentId?: string; relativePath: string }
+
+    try {
+      owner = findNodeOwner(page, fragments, path)
+    } catch (error) {
+      if (error instanceof KeyPathError) {
+        // The page was saved again, without this node, while the deferment
+        // was in flight.
+        if (process.env.NODE_ENV !== 'production') {
+          console.warn(
+            `Superglue could not find ${path} to put its failed value in`,
+            error
+          )
+        }
+        return
+      } else {
+        throw error
+      }
+    }
+
+    const { fragmentId, relativePath } = owner
+
+    if (fragmentId && relativePath === '') {
+      // The deferred node is the fragment itself, so its failed value
+      // becomes the fragment's data.
+      dispatch(
+        saveFragment({ fragmentId, data: failed as JSONMappable, pageKey })
+      )
+    } else if (fragmentId) {
+      const data = setIn(fragments[fragmentId], relativePath, failed)
+      dispatch(saveFragment({ fragmentId, data, pageKey }))
+    } else {
+      const nextPage = setIn(page, relativePath, failed)
+      dispatch(updateContent({ pageKey, data: nextPage.data }))
+    }
+  }
+}
 
 function fetchDeferments(
   pageKey: string,
@@ -32,9 +122,16 @@ function fetchDeferments(
   return (dispatch) => {
     const fetches = defers
       .filter(({ type }) => type === 'auto')
-      .map(function ({ url }) {
-        const warnOfFailure = (reason: unknown) => {
-          if (process.env.NODE_ENV !== 'production') {
+      .map(function (defer) {
+        const { url, path } = defer
+        const hasFailedValue = 'failed' in defer
+
+        const handleFailure = (reason: unknown) => {
+          if (hasFailedValue) {
+            dispatch(
+              replaceWithFailed(pageKey, path, defer.failed as JSONValue)
+            )
+          } else if (process.env.NODE_ENV !== 'production') {
             console.warn(
               `Superglue could not load the deferment at ${url}`,
               reason
@@ -42,13 +139,11 @@ function fetchDeferments(
           }
         }
 
-        return dispatch(remote(url, { pageKey }))
-          .then((result) => {
-            if (result.hasError) {
-              warnOfFailure(result.response)
-            }
-          })
-          .catch(warnOfFailure)
+        return dispatch(remote(url, { pageKey })).then((result) => {
+          if (result.hasError) {
+            handleFailure(result.response)
+          }
+        }, handleFailure)
       })
 
     return Promise.all(fetches)

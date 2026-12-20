@@ -89,12 +89,15 @@ export type FlashState = Record<string, JSONValue>
  * data.
  * @property path A keypath indicates how to dig for the data and where to place
  * the data.
+ * @property failed What the node becomes when an `auto` deferment fails to
+ * load. Without it, the node keeps its placeholder.
  * @interface
  */
 export type Defer = {
   url: string
   type: 'auto' | 'manual'
   path: Keypath
+  failed?: JSONValue
 }
 
 /**

@@ -536,16 +536,31 @@ export function createApp({
       event.preventDefault()
       const body = new FormData(form, submitter)
       const pageKey = currentPageKey()
+      const dataset = { ...form.dataset, ...submitter?.dataset }
+      let request: Promise<unknown>
 
       if (method === 'GET') {
         const url = new URL(action, baseUrl)
         new URLSearchParams(body as unknown as URLSearchParams).forEach(
           (value, key) => url.searchParams.set(key, value)
         )
-        void remote(url.toString(), { pageKey }).catch(() => undefined)
+        request = remote(url.toString(), { pageKey, dataset })
       } else {
-        void remote(action, { method, body, pageKey }).catch(() => undefined)
+        request = remote(action, { method, body, pageKey, dataset })
       }
+
+      // Like Turbo does for its own forms: no double submits meanwhile.
+      const shouldDisable = !!submitter && !submitter.disabled
+      if (submitter && shouldDisable) {
+        submitter.disabled = true
+      }
+      void request
+        .catch(() => undefined)
+        .finally(() => {
+          if (submitter && shouldDisable) {
+            submitter.disabled = false
+          }
+        })
     }
   }
 

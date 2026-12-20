@@ -30,6 +30,9 @@ function PostsIndex() {
       <form action="/posts" method="post">
         <button>create</button>
       </form>
+      <form action="/posts/1/like" method="post" data-turbo-action="sg:remote">
+        <button>like it</button>
+      </form>
     </div>
   )
 }
@@ -374,6 +377,34 @@ describe('createApp (turbo navigator)', () => {
       expect(event.detail.url.searchParams.has('props_at')).toBe(false)
       expect(console.warn).toHaveBeenCalled()
     })
+  })
+
+  it('makes an sg:remote form a remote and disables its button meanwhile', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    let finishRemote
+    const appRemote = vi.fn(
+      () => new Promise((resolve) => (finishRemote = resolve))
+    )
+    app = createApp({
+      Turbo: buildTurbo(),
+      baseUrl: window.location.origin,
+      mapping: { 'posts/index': PostsIndex },
+      buildRemote: () => appRemote,
+    })
+    const button = screen.getByText('like it')
+
+    button.click()
+    const disabledDuring = button.disabled
+    finishRemote({ hasError: false })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(appRemote).toHaveBeenCalledWith(
+      'http://localhost:3000/posts/1/like',
+      expect.objectContaining({ method: 'POST', pageKey: '/posts' })
+    )
+    expect(disabledDuring).toBe(true)
+    expect(button.disabled).toBe(false)
   })
 
   it('leaves a form that is not sg:remote to Turbo', () => {

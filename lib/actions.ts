@@ -10,9 +10,6 @@ import {
 } from './types'
 import { urlToPageKey } from './utils'
 
-export const GRAFTING_ERROR = '@@superglue/GRAFTING_ERROR'
-export const GRAFTING_SUCCESS = '@@superglue/GRAFTING_SUCCESS'
-
 /**
  * A redux action that resets the entire Superglue store back to its initial
  * state. Dispatched internally on every `createApp` call so each bootstrap

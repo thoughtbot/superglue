@@ -2,19 +2,12 @@ import {
   urlToPageKey,
   getIn,
   setIn,
-  propsAtParam,
   isFragmentRef,
   normalizeResponse,
   KeyPathError,
 } from '../utils'
-import {
-  saveResponse,
-  GRAFTING_ERROR,
-  GRAFTING_SUCCESS,
-  saveFragment,
-} from '../actions'
+import { saveResponse, saveFragment } from '../actions'
 import { remote } from './requests'
-import { SuperglueResponseError } from '../utils/request'
 import {
   SaveAndProcessPageThunk,
   DefermentThunk,
@@ -39,46 +32,23 @@ function fetchDeferments(
   return (dispatch) => {
     const fetches = defers
       .filter(({ type }) => type === 'auto')
-      .map(function ({
-        url,
-        successAction = GRAFTING_SUCCESS,
-        failAction = GRAFTING_ERROR,
-      }) {
-        // props_at will always be present in a graft response
-        // That's why this is marked `as string`
-        const keyPath = propsAtParam(url) as string
-
-        const dispatchFailure = (err: unknown) => {
-          dispatch({
-            type: failAction,
-            payload: {
-              url,
-              err,
-              pageKey,
-              keyPath,
-            },
-          })
+      .map(function ({ url }) {
+        const warnOfFailure = (reason: unknown) => {
+          if (process.env.NODE_ENV !== 'production') {
+            console.warn(
+              `Superglue could not load the deferment at ${url}`,
+              reason
+            )
+          }
         }
 
         return dispatch(remote(url, { pageKey }))
           .then((result) => {
             if (result.hasError) {
-              const error = new SuperglueResponseError(
-                result.response.statusText
-              )
-              error.response = result.response
-              dispatchFailure(error)
-            } else {
-              dispatch({
-                type: successAction,
-                payload: {
-                  pageKey,
-                  keyPath,
-                },
-              })
+              warnOfFailure(result.response)
             }
           })
-          .catch(dispatchFailure)
+          .catch(warnOfFailure)
       })
 
     return Promise.all(fetches)

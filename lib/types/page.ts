@@ -89,18 +89,12 @@ export type FlashState = Record<string, JSONValue>
  * data.
  * @property path A keypath indicates how to dig for the data and where to place
  * the data.
- * @property successAction a user defined action for Superglue to dispatch when
- * auto deferement is successful
- * @property failAction a user defined action for Superglue to dispatch when
- * auto deferement failed
  * @interface
  */
 export type Defer = {
   url: string
   type: 'auto' | 'manual'
   path: Keypath
-  successAction: string
-  failAction: string
 }
 
 /**

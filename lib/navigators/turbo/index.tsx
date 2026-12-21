@@ -19,8 +19,8 @@
  * | anything else          | Turbo swaps, unmount   | Turbo only                 |
  *
  * Forms are Turbo's. `data-sg-remote` on a link, a form or a form's submit
- * button inside the React root makes a Superglue `remote` instead of a visit
- * or a submission.
+ * button makes a Superglue `remote` instead of a visit or a submission,
+ * wherever the Layout puts the `ujs` handlers it gets.
  *
  * restoreStrategy maps onto Turbo's cache: `fromCacheOnly` restores the
  * snapshot, `fromCacheAndRevisitInBackground` restores it and then refreshes
@@ -74,7 +74,9 @@ import {
   CreateAppArgs,
   CreateAppResult,
   TurboApplicationVisit,
+  TurboLayoutProps,
   TurboNavigationContextProps,
+  TurboUJSHandlers,
   TurboVisitAction,
 } from './types'
 
@@ -98,8 +100,6 @@ type RenderElement = (
 
 type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
 
-type TurboClickDetail = { url: string; originalEvent: MouseEvent }
-
 type TurboVisitDetail = { url: string; action: string }
 
 type TurboFetchRequestDetail = { url: URL }
@@ -111,13 +111,22 @@ type BodyKind = 'envelope' | 'snapshot' | 'evictedSnapshot' | 'foreign'
 
 const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+/** Without a Layout, `data-sg-remote` works anywhere in the page. */
+function DefaultLayout({ children, ujs }: TurboLayoutProps) {
+  return (
+    <div onClick={ujs.onClick} onSubmit={ujs.onSubmit}>
+      {children}
+    </div>
+  )
+}
+
 export function createApp({
   baseUrl,
   mapping,
   cable,
   devTools,
   Turbo,
-  Layout = React.Fragment,
+  Layout = DefaultLayout,
   rootElementId = 'app',
   buildRemote,
 }: CreateAppArgs): CreateAppResult {
@@ -135,10 +144,6 @@ export function createApp({
   const titleFor = (pageKey: string) =>
     (store.getState().pages[pageKey] as WithTitle | undefined)?.title ||
     document.title
-  const rootElement = () =>
-    reactRoot ? document.getElementById(rootElementId) : null
-  const isInsideReactRoot = (element: Element) =>
-    !!rootElement()?.contains(element)
 
   // ---------------------------------------------------------------- pages
 
@@ -264,7 +269,7 @@ export function createApp({
   function App() {
     return (
       <Provider>
-        <Layout>
+        <Layout ujs={ujs}>
           <Outlet />
         </Layout>
       </Provider>
@@ -433,28 +438,49 @@ export function createApp({
     }
   }
 
-  const linkWantsRemote = (link: Element) =>
-    link.hasAttribute(REMOTE_ATTRIBUTE) && isInsideReactRoot(link)
+  /**
+   * A click Turbo would follow on a `data-sg-remote` link. Turbo skips a
+   * click whose default is prevented, and these handlers run (at the React
+   * root) before Turbo's listener on the window.
+   */
+  const isRemoteLinkClick = (
+    event: React.MouseEvent<HTMLElement>,
+    link: HTMLAnchorElement | null
+  ): link is HTMLAnchorElement => {
+    const isPlainClick =
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    const isFollowable =
+      !!link &&
+      link.hasAttribute(REMOTE_ATTRIBUTE) &&
+      !link.hasAttribute('download') &&
+      !link.hasAttribute('target') &&
+      link.closest('[data-turbo="false"]') === null &&
+      link.origin === new URL(baseUrl).origin
 
-  // `data-sg-remote` links: a remote, not a visit. Turbo only prevents the
-  // click's default when it follows the link, so prevent both.
-  const onTurboClick = (event: Event) => {
-    const link = event.target as Element
-    const { url, originalEvent } = (event as CustomEvent<TurboClickDetail>)
-      .detail
+    return !event.defaultPrevented && isPlainClick && isFollowable
+  }
 
-    if (linkWantsRemote(link)) {
+  const onClick = (event: React.MouseEvent<HTMLElement>) => {
+    const target = event.target as Element
+    const link = target.closest<HTMLAnchorElement>('a[href]')
+
+    if (isRemoteLinkClick(event, link)) {
       event.preventDefault()
-      originalEvent.preventDefault()
-      void remote(url, {
+      void remote(link.href, {
         pageKey: currentPageKey(),
-        dataset: { ...(link as HTMLElement).dataset },
+        dataset: { ...link.dataset },
       }).catch(() => undefined)
     }
   }
 
   const onBeforePrefetch = (event: Event) => {
-    if (linkWantsRemote(event.target as Element)) {
+    const link = event.target as Element
+
+    if (link.hasAttribute(REMOTE_ATTRIBUTE)) {
       event.preventDefault()
     }
   }
@@ -533,19 +559,18 @@ export function createApp({
   }
 
   /**
-   * `data-sg-remote` forms (on the form or its submitter) inside the React root
-   * become a `remote`. Turbo's own submit listener always runs after this
-   * one (it re-adds itself on each submit) and skips events whose default
-   * is prevented. Every other form is Turbo's.
+   * `data-sg-remote` forms (on the form or its submitter) become a `remote`.
+   * Turbo's own submit listener runs after these handlers and skips events
+   * whose default is prevented. Every other form is Turbo's.
    */
-  const onSubmit = (event: SubmitEvent) => {
+  const onSubmit = (event: React.FormEvent<HTMLElement>) => {
     const form = event.target
     if (!(form instanceof HTMLFormElement)) return
 
-    const submitter = event.submitter as HTMLButtonElement | null
+    const submitter = (event.nativeEvent as SubmitEvent)
+      .submitter as HTMLButtonElement | null
     const isOwnForm =
       !event.defaultPrevented &&
-      isInsideReactRoot(form) &&
       form.closest('[data-turbo="false"]') === null &&
       new URL(form.action, baseUrl).origin === new URL(baseUrl).origin
     const method = (
@@ -590,6 +615,8 @@ export function createApp({
         })
     }
   }
+
+  const ujs: TurboUJSHandlers = { onClick, onSubmit }
 
   function buildEnvelopeFor(pageKey: string): string {
     return buildSyntheticEnvelope({
@@ -652,11 +679,9 @@ export function createApp({
 
   document.addEventListener('turbo:before-render', onBeforeRender)
   document.addEventListener('turbo:load', followRedirectedLocation)
-  document.addEventListener('turbo:click', onTurboClick)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', onVisitStarted)
   document.addEventListener('turbo:before-fetch-request', onBeforeFetchRequest)
-  document.addEventListener('submit', onSubmit)
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
   // for the first envelope Turbo renders.
@@ -671,14 +696,12 @@ export function createApp({
   const uninstall = () => {
     document.removeEventListener('turbo:before-render', onBeforeRender)
     document.removeEventListener('turbo:load', followRedirectedLocation)
-    document.removeEventListener('turbo:click', onTurboClick)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
     document.removeEventListener('turbo:visit', onVisitStarted)
     document.removeEventListener(
       'turbo:before-fetch-request',
       onBeforeFetchRequest
     )
-    document.removeEventListener('submit', onSubmit)
     reactRoot?.unmount()
     reactRoot = null
   }
@@ -690,6 +713,7 @@ export function createApp({
     visit,
     remote,
     navigateTo,
+    ujs,
     uninstall,
     isMounted: () => reactRoot !== null,
   }

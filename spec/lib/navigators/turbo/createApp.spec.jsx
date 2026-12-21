@@ -59,6 +59,30 @@ function syntheticEnvelopeHTML(pageKey) {
   return `<div id="app"></div><script type="application/json" id="${ENVELOPE_SCRIPT_ID}" ${SAVED_PAGE_ATTRIBUTE}="${pageKey}">{}</script>`
 }
 
+function clickEvent(init = {}) {
+  return new MouseEvent('click', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    ...init,
+  })
+}
+
+// Whether the click's default was prevented before it reached the window,
+// where Turbo listens. The window listener then stops jsdom navigating.
+const preventedAtWindow = new WeakMap()
+window.addEventListener('click', (event) => {
+  preventedAtWindow.set(event, event.defaultPrevented)
+  const isLinkClick =
+    event.target instanceof Element && event.target.closest('a')
+  if (isLinkClick) {
+    event.preventDefault()
+  }
+})
+function seenDefaultPrevented(event) {
+  return preventedAtWindow.get(event)
+}
+
 function buildTurbo() {
   return {
     visit: vi.fn(),
@@ -276,15 +300,8 @@ describe('createApp (turbo navigator)', () => {
       buildRemote,
     })
     const link = screen.getByText('like')
-    const originalEvent = new MouseEvent('click', { cancelable: true })
 
-    link.dispatchEvent(
-      new CustomEvent('turbo:click', {
-        bubbles: true,
-        cancelable: true,
-        detail: { url: 'http://localhost:3000/posts/1/like', originalEvent },
-      })
-    )
+    link.dispatchEvent(clickEvent())
 
     expect(buildRemote).toHaveBeenCalledWith({ remote: expect.any(Function) })
     expect(appRemote).toHaveBeenCalledWith(
@@ -303,20 +320,64 @@ describe('createApp (turbo navigator)', () => {
       headers: { 'content-type': 'application/json' },
     })
     const link = screen.getByText('like')
-    const originalEvent = new MouseEvent('click', { cancelable: true })
-    const event = new CustomEvent('turbo:click', {
-      bubbles: true,
-      cancelable: true,
-      detail: { url: 'http://localhost:3000/posts/1/like', originalEvent },
-    })
+    const event = clickEvent()
 
     link.dispatchEvent(event)
 
+    // Turbo skips a click whose default is prevented.
     expect(event.defaultPrevented).toBe(true)
-    expect(originalEvent.defaultPrevented).toBe(true)
     expect(fetchMock.called('begin:http://localhost:3000/posts/1/like')).toBe(
       true
     )
+  })
+
+  it('leaves a modified click on a data-sg-remote link to the browser', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    fetchMock.mock('*', 500)
+    const link = screen.getByText('like')
+    const event = clickEvent({ metaKey: true })
+
+    link.dispatchEvent(event)
+
+    expect(seenDefaultPrevented(event)).toBe(false)
+    expect(fetchMock.called()).toBe(false)
+  })
+
+  it('handles data-sg-remote where the Layout puts the ujs handlers', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    const appRemote = vi.fn(() => Promise.resolve({ hasError: false }))
+    function Layout({ children, ujs }) {
+      return (
+        <div>
+          <a href="/outside" data-sg-remote="">
+            outside
+          </a>
+          <section onClick={ujs.onClick} onSubmit={ujs.onSubmit}>
+            {children}
+          </section>
+        </div>
+      )
+    }
+    app = createApp({
+      Turbo: buildTurbo(),
+      baseUrl: window.location.origin,
+      mapping: { 'posts/index': PostsIndex },
+      buildRemote: () => appRemote,
+      Layout,
+    })
+    const outside = clickEvent()
+    const inside = clickEvent()
+
+    screen.getByText('outside').dispatchEvent(outside)
+    screen.getByText('like').dispatchEvent(inside)
+
+    expect(seenDefaultPrevented(outside)).toBe(false)
+    expect(inside.defaultPrevented).toBe(true)
+    expect(appRemote).toHaveBeenCalledTimes(1)
+    expect(app.ujs.onClick).toEqual(expect.any(Function))
   })
 
   it('hands a GET visit to Turbo and returns nothing', () => {

@@ -1,4 +1,9 @@
-import { ComponentType, ReactNode } from 'react'
+import {
+  ComponentType,
+  FormEvent as ReactFormEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from 'react'
 import {
   ApplicationRemote,
   BeforeSave,
@@ -80,6 +85,22 @@ export interface BuildRemote {
 }
 
 /**
+ * React handlers for `data-sg-remote` links, forms and submit buttons: a
+ * `remote` instead of Turbo's visit or submission. Put them on the element
+ * whose clicks and submits Superglue should handle, usually in your Layout.
+ */
+export type TurboUJSHandlers = {
+  onClick: (event: ReactMouseEvent<HTMLElement>) => void
+  onSubmit: (event: ReactFormEvent<HTMLElement>) => void
+}
+
+/** Props of the Layout `createApp` renders around every page. */
+export type TurboLayoutProps = {
+  children?: ReactNode
+  ujs: TurboUJSHandlers
+}
+
+/**
  * Arguments for the Turbo navigator's `createApp`. Pages come from envelopes
  * in the HTML Turbo renders, so there's no `initialPage` or `path`.
  */
@@ -93,8 +114,11 @@ export interface CreateAppArgs {
    * render them.
    */
   mapping: Record<string, ComponentType>
-  /** Wraps the Outlet in every mount. */
-  Layout?: ComponentType<{ children?: ReactNode }>
+  /**
+   * Wraps the Outlet in every mount. It gets the `ujs` handlers to put where
+   * `data-sg-remote` should work. Defaults to a `<div>` with them.
+   */
+  Layout?: ComponentType<TurboLayoutProps>
   /** The id of the element React mounts into on Superglue pages. Defaults to `app`. */
   rootElementId?: string
   /** Wraps `remote`; see {@link BuildRemote}. */
@@ -112,6 +136,8 @@ export interface CreateAppResult {
   visit: TurboApplicationVisit
   remote: ApplicationRemote
   navigateTo: NavigateTo
+  /** The `data-sg-remote` handlers the Layout gets. */
+  ujs: TurboUJSHandlers
   /** Removes the document listeners and unmounts React. */
   uninstall: () => void
   isMounted: () => boolean

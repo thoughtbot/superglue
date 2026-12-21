@@ -56,8 +56,8 @@ export class HandlerBuilder {
   }
 
   isUJS(node: HTMLFormElement | HTMLAnchorElement): boolean {
-    const hasVisit = !!node.getAttribute(this.attributePrefix + '-visit')
-    const hasRemote = !!node.getAttribute(this.attributePrefix + '-remote')
+    const hasVisit = node.hasAttribute(this.attributePrefix + '-visit')
+    const hasRemote = node.hasAttribute(this.attributePrefix + '-remote')
 
     return hasVisit || hasRemote
   }
@@ -115,11 +115,11 @@ export class HandlerBuilder {
   ): void {
     const dataset = { ...linkOrForm.dataset }
 
-    if (linkOrForm.getAttribute(this.attributePrefix + '-visit')) {
+    if (linkOrForm.hasAttribute(this.attributePrefix + '-visit')) {
       this.visit(url, { ...opts, dataset })
     }
 
-    if (linkOrForm.getAttribute(this.attributePrefix + '-remote')) {
+    if (linkOrForm.hasAttribute(this.attributePrefix + '-remote')) {
       const { currentPageKey } = this.store.getState().superglue
       this.remote(url, {
         ...opts,

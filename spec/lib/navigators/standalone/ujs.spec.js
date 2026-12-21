@@ -115,6 +115,46 @@ describe('ujs', () => {
       })
     })
 
+    it('calls remote for a remote attribute without a value', () => {
+      const ujsAttributePrefix = 'data'
+      const remote = vi.fn()
+      const store = {
+        getState: () => ({ superglue: { currentPageKey: '/current' } }),
+      }
+      const builder = new HandlerBuilder({
+        ujsAttributePrefix,
+        store,
+        remote,
+      })
+
+      const { onClick } = builder.handlers()
+      onClick(createFakeRemoteEvent({ 'data-remote': '' }))
+
+      expect(remote).toHaveBeenCalledWith('/foo', {
+        method: 'GET',
+        pageKey: '/current',
+        dataset: { remote: '' },
+      })
+    })
+
+    it('calls visit for a visit attribute without a value', () => {
+      const ujsAttributePrefix = 'data'
+      const visit = vi.fn()
+      const builder = new HandlerBuilder({
+        ujsAttributePrefix,
+        store: {},
+        visit,
+      })
+
+      const { onClick } = builder.handlers()
+      onClick(createFakeEvent({ 'data-visit': '' }))
+
+      expect(visit).toHaveBeenCalledWith('/foo', {
+        method: 'GET',
+        dataset: { visit: '' },
+      })
+    })
+
     it('calls remote with the datasest of the element', () => {
       const ujsAttributePrefix = 'data'
       const remote = vi.fn()

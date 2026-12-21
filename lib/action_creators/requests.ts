@@ -39,15 +39,23 @@ import { SuperglueResponseError } from '../utils/request'
  */
 function handleFetchErr(
   err: Error,
-  _fetchArgs: FetchArgs,
+  fetchArgs: FetchArgs,
   dispatch: Dispatch
 ): ErrorResult {
-  dispatch(superglueError({ message: err.message }))
-  if (err instanceof SuperglueResponseError) {
+  // A request that was aborted on purpose (a newer visit, or a Turbo visit
+  // taking over) isn't an error to report; the caller still sees it reject.
+  const wasAborted = !!fetchArgs[1].signal?.aborted
+
+  if (wasAborted) {
+    throw err
+  } else if (err instanceof SuperglueResponseError) {
+    dispatch(superglueError({ message: err.message }))
     return { hasError: true, response: err.response }
+  } else {
+    dispatch(superglueError({ message: err.message }))
+    console.error(err)
+    throw err
   }
-  console.error(err)
-  throw err
 }
 
 function buildMeta(

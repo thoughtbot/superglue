@@ -47,6 +47,7 @@ import {
   setCSRFToken,
   receiveResponse,
   historyChange,
+  saveResponse,
 } from '../../actions'
 import {
   NavigationContext,
@@ -59,6 +60,7 @@ import {
   ErrorResult,
   NavigateTo,
   CopyTo,
+  Page,
   PageResponse,
   RemoteProps,
   RootState,
@@ -479,6 +481,24 @@ export function createApp({
   }
 
   /**
+   * A dig visit grafts into a copy of the placeholder page, title included.
+   * The page is the visited URL's, so it takes the response's title.
+   */
+  const takeTitleOfDugPage = (result: VisitResult) => {
+    const received = result.page as PageResponse & WithTitle
+    const storedPage = store.getState().pages[result.pageKey]
+    const isDugPage = received.action === 'graft' && !!storedPage
+    const hasTitle = typeof received.title === 'string'
+
+    if (isDugPage && hasTitle) {
+      const titledPage = { ...storedPage, title: received.title } as Page
+      store.dispatch(
+        saveResponse({ pageKey: result.pageKey, page: titledPage })
+      )
+    }
+  }
+
+  /**
    * A Superglue visit: Superglue fetches the page as JSON (so `beforeSave`
    * and props_at digs work as in the standalone navigator) and saves it,
    * and `navigateTo` then hands it to Turbo, which owns history, its cache
@@ -502,7 +522,10 @@ export function createApp({
           handToTurbo(result.response)
           // Turbo renders it; the visit ends here.
           return new Promise<VisitResult | ErrorResult>(() => undefined)
+        } else if (result.hasError) {
+          return result
         } else {
+          takeTitleOfDugPage(result)
           return result
         }
       })

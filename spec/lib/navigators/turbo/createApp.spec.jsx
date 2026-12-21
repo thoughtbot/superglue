@@ -454,6 +454,34 @@ describe('createApp (turbo navigator)', () => {
       expect(Turbo.visit.mock.calls[0][0]).toEqual('/posts/2')
     })
 
+    it("gives a dug page the response's title, not the placeholder's", async () => {
+      const Turbo = bootOnPosts()
+      fetchMock.mock(
+        'begin:http://localhost:3000/posts/2?props_at=data.heading',
+        {
+          body: JSON.stringify(
+            buildGraftResponse({
+              componentIdentifier: 'posts/index',
+              data: 'Dug',
+              path: 'data.heading',
+              title: 'Page two',
+            })
+          ),
+          headers: { 'content-type': 'application/json' },
+        }
+      )
+
+      await app.visit('/posts/2?props_at=data.heading', {
+        placeholderKey: '/posts',
+      })
+
+      expect(app.store.getState().pages['/posts/2'].title).toEqual('Page two')
+      expect(app.store.getState().pages['/posts'].title).toEqual('All posts')
+      expect(Turbo.visit.mock.calls[0][1].response.responseHTML).toContain(
+        '<title>Page two</title>'
+      )
+    })
+
     it('cancels the visit Turbo is running when it starts, and shows the progress bar', async () => {
       const Turbo = bootOnPosts()
       mockPage('/posts/2', 'Page two')

@@ -128,6 +128,8 @@ export function createApp({
 
   let reactRoot: Root | null = null
   let pendingSave: PendingSave | null = null
+  /** A page a synthetic envelope named but this store doesn't have, being fetched. */
+  let fetchingPageKey: string | null = null
 
   const currentPageKey = () => store.getState().superglue.currentPageKey
   const locationPageKey = () => urlToPageKey(window.location.href)
@@ -185,6 +187,7 @@ export function createApp({
    * changed history already, so the URL is the page key.
    */
   const saveServerPage = (page: PageResponse) => {
+    fetchingPageKey = null
     const pageKey = locationPageKey()
     const { assets } = store.getState().superglue
     const hasReceivedPage = assets.length > 0
@@ -227,6 +230,7 @@ export function createApp({
       activatePage(savedPageKey)
       return true
     } else if (savedPageKey) {
+      fetchingPageKey = savedPageKey
       refreshAfterLoad()
       return false
     } else {
@@ -242,8 +246,13 @@ export function createApp({
   const followRedirectedLocation = () => {
     const pageKey = currentPageKey()
     const locationKey = locationPageKey()
+    // A page being fetched isn't a redirect: the current page stays as is.
+    const isFetchingLocation = locationKey === fetchingPageKey
     const landedElsewhere =
-      !!reactRoot && pageKey !== locationKey && hasPage(pageKey)
+      !!reactRoot &&
+      !isFetchingLocation &&
+      pageKey !== locationKey &&
+      hasPage(pageKey)
 
     if (landedElsewhere) {
       store.dispatch(copyPage({ from: pageKey, to: locationKey }))

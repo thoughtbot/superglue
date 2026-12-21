@@ -234,6 +234,9 @@ describe('createApp (turbo navigator)', () => {
     await event.detail.render(document.body, newBody)
     document.dispatchEvent(new Event('turbo:load'))
 
+    expect(app.store.getState().superglue.currentPageKey).toEqual('/posts')
+    expect(app.store.getState().pages['/posts']).toBeDefined()
+    expect(app.store.getState().pages['/posts/9']).toBeUndefined()
     expect(Turbo.visit).toHaveBeenCalledWith(window.location.href, {
       action: 'replace',
     })

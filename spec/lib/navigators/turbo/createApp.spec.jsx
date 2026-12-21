@@ -370,7 +370,9 @@ describe('createApp (turbo navigator)', () => {
     const beforeSave = vi.fn((prev, next) => next)
 
     app.visit('/posts/2', { beforeSave })
-    document.dispatchEvent(new CustomEvent('turbo:submit-start'))
+    // A form submission's request is dispatched from its form.
+    const form = document.querySelector('form')
+    fetchRequestFor('/posts', form)
     await renderNextEnvelope('/posts/2', 'Page two')
 
     expect(beforeSave).not.toHaveBeenCalled()

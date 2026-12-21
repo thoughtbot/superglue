@@ -388,9 +388,9 @@ export function createApp({
   }
 
   /**
-   * Turbo runs one visit or form submission at a time. Another one starting
-   * (a link, Back, a restore after a native screen) means the visit that
-   * left a `beforeSave` was replaced.
+   * Turbo runs one visit or form submission at a time. Another visit
+   * starting (a link, Back, a restore after a native screen) means the visit
+   * that left a `beforeSave` was replaced.
    */
   const onVisitStarted = (event: Event) => {
     const { url, action } = (event as CustomEvent<TurboVisitDetail>).detail
@@ -402,26 +402,33 @@ export function createApp({
     }
   }
 
-  const onSubmitStarted = () => {
-    pendingSave = null
-  }
-
   /**
-   * A dig's request: add props_at so the envelope carries a graft. Turbo
-   * reads `detail.url` back before fetching; it's replaced, not mutated, so
-   * the visit's own location (history, cache) keeps the clean URL. Frame
-   * and prefetch requests target their element, not the document.
+   * Turbo's requests, before they go out:
+   *
+   * - A form submission's: it replaces the visit that left a `beforeSave`.
+   * - A dig's: add props_at so the envelope carries a graft. Turbo reads
+   *   `detail.url` back before fetching; it's replaced, not mutated, so the
+   *   visit's own location (history, cache) keeps the clean URL.
+   *
+   * Turbo dispatches a request from its target: a form submission's from
+   * its form, a visit's from the document, and frame and prefetch requests
+   * from their element.
    */
   const onBeforeFetchRequest = (event: Event) => {
     const detail = (event as CustomEvent<TurboFetchRequestDetail>).detail
     const dig = pendingSave?.dig
+    // A form submission's request is dispatched from its form. The
+    // submission replaces the visit that left a `beforeSave`.
+    const isFormSubmission = event.target instanceof HTMLFormElement
     const isDigRequest =
       !!dig &&
       event.target === document.documentElement &&
       urlToPageKey(detail.url.href) === pendingSave?.pageKey &&
       !detail.url.searchParams.has('props_at')
 
-    if (dig && isDigRequest) {
+    if (isFormSubmission) {
+      pendingSave = null
+    } else if (dig && isDigRequest) {
       const digUrl = new URL(detail.url.href)
       digUrl.searchParams.set('props_at', dig.propsAt)
       detail.url = digUrl
@@ -651,7 +658,6 @@ export function createApp({
   document.addEventListener('turbo:click', onTurboClick)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', onVisitStarted)
-  document.addEventListener('turbo:submit-start', onSubmitStarted)
   document.addEventListener('turbo:before-fetch-request', onBeforeFetchRequest)
   document.addEventListener('submit', onSubmit)
 
@@ -671,7 +677,6 @@ export function createApp({
     document.removeEventListener('turbo:click', onTurboClick)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
     document.removeEventListener('turbo:visit', onVisitStarted)
-    document.removeEventListener('turbo:submit-start', onSubmitStarted)
     document.removeEventListener(
       'turbo:before-fetch-request',
       onBeforeFetchRequest

@@ -241,6 +241,22 @@ export interface ApplicationVisit {
    * (HTTP error redirects, unexpected exceptions) should return a
    * never-settling promise rather than `undefined` so the chain reflects
    * "the browser is unloading."
+   *
+   * With the Turbo navigator, the visit it wraps fetches the page as JSON
+   * (`beforeSave` and props_at digs work as in the standalone navigator),
+   * and `navigateTo` then hands the page to Turbo, which owns history, its
+   * cache and Hotwire Native:
+   *
+   * - Turbo runs one visit at a time, and so does Superglue: a visit cancels
+   *   the Turbo visit or form submission in flight, and a Turbo visit or form
+   *   submission (a link, Back) aborts the visit in flight, which rejects.
+   * - Turbo's progress bar shows while the page is fetched. Hotwire Native
+   *   shows nothing until `navigateTo` proposes the visit.
+   * - An answer that isn't JSON (a plain page, an error page from a proxy)
+   *   is handed to Turbo to render, and the visit doesn't settle.
+   * - On Hotwire Native, if the visit opens in a modal, it renders in the
+   *   modal's web view, which fetches the page itself: `beforeSave` and a
+   *   dig's graft stay in the web view that made the visit.
    */
   (
     input: string | PageKey,

@@ -1,8 +1,11 @@
 /**
  * The Turbo navigator: Superglue pages and plain Turbo pages in one app.
  *
- * Turbo Drive owns navigation. Every GET (links, GET forms, GET `visit()`,
- * hover prefetch) is a Turbo visit, so Hotwire Native sees each proposal.
+ * Turbo Drive owns navigation: links, forms, history and hover prefetch, so
+ * Hotwire Native sees each proposal. `visit()` and `data-sg-visit` are
+ * Superglue visits: Superglue fetches the page as JSON (`beforeSave`,
+ * props_at digs), then hands it to Turbo with `navigateTo`. The two cancel
+ * each other, as Turbo runs one visit at a time.
  * A Superglue page response is an HTML "envelope": the layout with the page
  * JSON in `<script type="application/json" id="superglue-page">`. Any other
  * HTML page (ERB) is left to Turbo.
@@ -18,28 +21,25 @@
  * |                        | refresh visit          |                            |
  * | anything else          | Turbo swaps, unmount   | Turbo only                 |
  *
- * Forms are Turbo's. `data-sg-remote` on a link, a form or a form's submit
- * button makes a Superglue `remote` instead of a visit or a submission,
- * wherever the Layout puts the `ujs` handlers it gets.
+ * Forms are Turbo's. `data-sg-remote` (or `data-sg-visit`) on a link, a form
+ * or a form's submit button makes a Superglue `remote` (or visit) instead of
+ * Turbo's visit or submission, wherever the Layout puts the `ujs` handlers it
+ * gets.
  *
  * restoreStrategy maps onto Turbo's cache: `fromCacheOnly` restores the
  * snapshot, `fromCacheAndRevisitInBackground` restores it and then refreshes
  * with a replace visit, and `revisitOnly` keeps the page out of the cache so
  * Back fetches it.
  */
-import React, { ReactNode, useContext } from 'react'
+import React, { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, hydrateRoot, Root } from 'react-dom/client'
 import { Provider as ReduxProvider, useSelector } from 'react-redux'
 import { createStore } from '../../store'
-import {
-  urlToPageKey,
-  needsRefresh,
-  propsAtParam,
-  removePropsAt,
-} from '../../utils'
+import { urlToPageKey, needsRefresh } from '../../utils'
+import { isValidContent } from '../../utils/request'
 import { saveAndProcessPage } from '../../action_creators'
-import { webRemote } from '../../action_creators/web'
+import { webRemote, webVisit } from '../../action_creators/web'
 import {
   setActivePage,
   copyPage,
@@ -56,16 +56,20 @@ import { CableContext, StreamActions } from '../../hooks/useStreamSource'
 import {
   ApplicationVisit,
   ApplicationRemote,
-  BeforeSave,
+  ErrorResult,
   NavigateTo,
   CopyTo,
   PageResponse,
   RemoteProps,
   RootState,
+  VisitProps,
+  VisitResult,
 } from '../../types'
+import { BuildVisitAndRemote } from '../standalone/types'
 import {
   APP_ATTRIBUTE,
   REMOTE_ATTRIBUTE,
+  VISIT_ATTRIBUTE,
   SAVED_PAGE_ATTRIBUTE,
   buildSyntheticEnvelope,
   envelopeScriptIn,
@@ -73,25 +77,19 @@ import {
 import {
   CreateAppArgs,
   CreateAppResult,
-  TurboApplicationVisit,
   TurboLayoutProps,
-  TurboNavigationContextProps,
   TurboUJSHandlers,
   TurboVisitAction,
 } from './types'
 
 export * from './types'
-export { ENVELOPE_SCRIPT_ID, REMOTE_ATTRIBUTE } from './envelope'
+export {
+  ENVELOPE_SCRIPT_ID,
+  REMOTE_ATTRIBUTE,
+  VISIT_ATTRIBUTE,
+} from './envelope'
 
 type WithTitle = { title?: string }
-
-/** A visit's `beforeSave`, waiting for the envelope Turbo renders for it. */
-type PendingSave = {
-  pageKey: string
-  beforeSave?: BeforeSave<any> // eslint-disable-line @typescript-eslint/no-explicit-any
-  /** A dig: `props_at` goes on the request only; the graft lands in a copy of `placeholder`. */
-  dig?: { propsAt: string; placeholder: string }
-}
 
 type RenderElement = (
   currentBody: HTMLElement,
@@ -99,12 +97,6 @@ type RenderElement = (
 ) => void | Promise<void>
 
 type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
-
-type TurboVisitDetail = { url: string; action: string }
-
-type TurboFetchRequestDetail = { url: URL }
-
-type Dataset = { [name: string]: string | undefined }
 
 /** What the next body is, as far as Superglue is concerned. */
 type BodyKind = 'envelope' | 'snapshot' | 'evictedSnapshot' | 'foreign'
@@ -128,13 +120,12 @@ export function createApp({
   Turbo,
   Layout = DefaultLayout,
   rootElementId = 'app',
-  buildRemote,
+  buildVisitAndRemote,
 }: CreateAppArgs): CreateAppResult {
   const { store, extra } = createStore(devTools)
   extra.config.baseUrl = baseUrl
 
   let reactRoot: Root | null = null
-  let pendingSave: PendingSave | null = null
   /** A page a synthetic envelope named but this store doesn't have, being fetched. */
   let fetchingPageKey: string | null = null
 
@@ -194,25 +185,17 @@ export function createApp({
     const pageKey = locationPageKey()
     const { assets } = store.getState().superglue
     const hasReceivedPage = assets.length > 0
-    const pending = pendingSave?.pageKey === pageKey ? pendingSave : null
-    pendingSave = null
-    const dig = pending?.dig
     const isGraft = page.action === 'graft'
-    const canLandGraft = !!dig && hasPage(dig.placeholder)
 
     if (hasReceivedPage && needsRefresh(assets, page.assets)) {
       window.location.reload()
-    } else if (isGraft && !canLandGraft) {
-      // A graft we didn't ask for has no page to land in. The URL is the
-      // clean one, so a full load renders the whole page.
+    } else if (isGraft) {
+      // Turbo's requests don't dig (a Superglue visit does, as JSON), so a
+      // graft has no page to land in. A full load renders the whole page.
       window.location.reload()
     } else {
-      if (isGraft && dig && dig.placeholder !== pageKey) {
-        store.dispatch(copyPage({ from: dig.placeholder, to: pageKey }))
-      }
-      const beforeSave = pending?.beforeSave
       store.dispatch(receiveResponse({ pageKey, response: page }))
-      store.dispatch(saveAndProcessPage(pageKey, page, { beforeSave }))
+      store.dispatch(saveAndProcessPage(pageKey, page))
       if ('csrfToken' in page && page.csrfToken) {
         store.dispatch(setCSRFToken({ csrfToken: page.csrfToken }))
       }
@@ -391,55 +374,20 @@ export function createApp({
   }
 
   /**
-   * Turbo runs one visit or form submission at a time. Another visit
-   * starting (a link, Back, a restore after a native screen) means the visit
-   * that left a `beforeSave` was replaced.
+   * Turbo runs one visit or form submission at a time, and so does
+   * Superglue. A Turbo visit or form submission starting (a link, Back, a
+   * restore after a native screen) cancels the Superglue visit in flight.
+   * The Turbo visit a Superglue visit ends with comes after its request, so
+   * there's nothing left to cancel then.
    */
-  const onVisitStarted = (event: Event) => {
-    const { url, action } = (event as CustomEvent<TurboVisitDetail>).detail
-    const isPendingVisit =
-      action !== 'restore' && urlToPageKey(url) === pendingSave?.pageKey
-
-    if (!isPendingVisit) {
-      pendingSave = null
-    }
+  const cancelSuperglueVisit = () => {
+    extra.lastVisitController.abort(
+      'Turbo started a visit or a form submission.'
+    )
   }
 
   /**
-   * Turbo's requests, before they go out:
-   *
-   * - A form submission's: it replaces the visit that left a `beforeSave`.
-   * - A dig's: add props_at so the envelope carries a graft. Turbo reads
-   *   `detail.url` back before fetching; it's replaced, not mutated, so the
-   *   visit's own location (history, cache) keeps the clean URL.
-   *
-   * Turbo dispatches a request from its target: a form submission's from
-   * its form, a visit's from the document, and frame and prefetch requests
-   * from their element.
-   */
-  const onBeforeFetchRequest = (event: Event) => {
-    const detail = (event as CustomEvent<TurboFetchRequestDetail>).detail
-    const dig = pendingSave?.dig
-    // A form submission's request is dispatched from its form. The
-    // submission replaces the visit that left a `beforeSave`.
-    const isFormSubmission = event.target instanceof HTMLFormElement
-    const isDigRequest =
-      !!dig &&
-      event.target === document.documentElement &&
-      urlToPageKey(detail.url.href) === pendingSave?.pageKey &&
-      !detail.url.searchParams.has('props_at')
-
-    if (isFormSubmission) {
-      pendingSave = null
-    } else if (dig && isDigRequest) {
-      const digUrl = new URL(detail.url.href)
-      digUrl.searchParams.set('props_at', dig.propsAt)
-      detail.url = digUrl
-    }
-  }
-
-  /**
-   * A click Turbo would follow on a `data-sg-remote` link. Turbo skips a
+   * A click Turbo would follow on a `data-sg-remote` or `data-sg-visit` link. Turbo skips a
    * click whose default is prevented, and these handlers run (at the React
    * root) before Turbo's listener on the window.
    */
@@ -455,7 +403,8 @@ export function createApp({
       !event.altKey
     const isFollowable =
       !!link &&
-      link.hasAttribute(REMOTE_ATTRIBUTE) &&
+      (link.hasAttribute(REMOTE_ATTRIBUTE) ||
+        link.hasAttribute(VISIT_ATTRIBUTE)) &&
       !link.hasAttribute('download') &&
       !link.hasAttribute('target') &&
       link.closest('[data-turbo="false"]') === null &&
@@ -469,18 +418,28 @@ export function createApp({
     const link = target.closest<HTMLAnchorElement>('a[href]')
 
     if (isRemoteLinkClick(event, link)) {
+      const dataset = { ...link.dataset }
       event.preventDefault()
-      void remote(link.href, {
-        pageKey: currentPageKey(),
-        dataset: { ...link.dataset },
-      }).catch(() => undefined)
+
+      if (link.hasAttribute(VISIT_ATTRIBUTE)) {
+        void visit(link.href, { dataset }).catch(() => undefined)
+      } else {
+        void remote(link.href, {
+          pageKey: currentPageKey(),
+          dataset,
+        }).catch(() => undefined)
+      }
     }
   }
 
   const onBeforePrefetch = (event: Event) => {
     const link = event.target as Element
 
-    if (link.hasAttribute(REMOTE_ATTRIBUTE)) {
+    // Neither is a Turbo visit: a prefetched page would go unused.
+    const isSuperglueLink =
+      link.hasAttribute(REMOTE_ATTRIBUTE) || link.hasAttribute(VISIT_ATTRIBUTE)
+
+    if (isSuperglueLink) {
       event.preventDefault()
     }
   }
@@ -499,52 +458,58 @@ export function createApp({
     })
   }
 
-  const actionFor = (dataset?: Dataset): TurboVisitAction => {
-    const isReplace = !!dataset?.sgReplace || dataset?.turboAction === 'replace'
-    return isReplace ? 'replace' : 'advance'
+  /**
+   * A non-JSON answer to a Superglue visit (a plain ERB page, an error page
+   * from Rails or a proxy) is Turbo's to render: it gets the response as is.
+   */
+  const handToTurbo = (response: Response) => {
+    // The page's own URL, not the JSON request's (format=json).
+    const pageUrl = new URL(urlToPageKey(response.url), baseUrl).toString()
+
+    void response.text().then((responseHTML) => {
+      Turbo.visit(pageUrl, {
+        action: 'advance',
+        response: {
+          statusCode: response.status,
+          redirected: response.redirected,
+          responseHTML,
+        },
+      })
+    })
   }
 
   /**
-   * A GET, handed to Turbo. It doesn't wait for anything: Turbo (or Hotwire
-   * Native) owns the navigation, including its errors. `beforeSave` waits
-   * in `pendingSave` for the envelope Turbo renders for this URL.
+   * A Superglue visit: Superglue fetches the page as JSON (so `beforeSave`
+   * and props_at digs work as in the standalone navigator) and saves it,
+   * and `navigateTo` then hands it to Turbo, which owns history, its cache
+   * and Hotwire Native. It cancels the Turbo visit in flight and shows
+   * Turbo's progress bar meanwhile.
    */
-  const visit: TurboApplicationVisit = (visitPath, options = {}) => {
-    const { placeholderKey, beforeSave, dataset } = options
-    const placeholder = urlToPageKey(placeholderKey || currentPageKey())
-    const propsAt = propsAtParam(visitPath)
-    const cleanUrl = new URL(removePropsAt(visitPath), baseUrl).toString()
-    const pageKey = urlToPageKey(cleanUrl)
-    const isDig = !!propsAt && hasPage(placeholder)
+  const superglueVisit = (
+    visitPath: string,
+    options?: VisitProps
+  ): Promise<VisitResult | ErrorResult> => {
+    const adapter = Turbo.session?.adapter
+    Turbo.session?.navigator?.stop?.()
+    adapter?.showVisitProgressBarAfterDelay?.()
 
-    if (propsAt && !isDig && process.env.NODE_ENV !== 'production') {
-      console.warn(
-        `[superglue] No placeholder page at ${placeholder}; props_at is ignored and ${pageKey} is visited in full.`
-      )
-    }
+    return webVisit(store, visitPath, options)
+      .finally(() => adapter?.hideVisitProgressBar?.())
+      .then((result) => {
+        const isHTMLAnswer = result.hasError && !isValidContent(result.response)
 
-    // The URL Turbo visits (history, cache, native) stays clean; a dig adds
-    // props_at to the request only (see onBeforeFetchRequest).
-    pendingSave = {
-      pageKey,
-      beforeSave,
-      dig: isDig ? { propsAt, placeholder } : undefined,
-    }
-    Turbo.visit(cleanUrl, { action: actionFor(dataset) })
+        if (isHTMLAnswer) {
+          handToTurbo(result.response)
+          // Turbo renders it; the visit ends here.
+          return new Promise<VisitResult | ErrorResult>(() => undefined)
+        } else {
+          return result
+        }
+      })
   }
 
   const boundRemote = (remotePath: string, options?: RemoteProps) =>
     webRemote(store, remotePath, options)
-
-  const defaultRemote: ApplicationRemote = (remotePath, options = {}) => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { dataset, ...remoteOptions } = options
-    return boundRemote(remotePath, remoteOptions)
-  }
-
-  const remote: ApplicationRemote = buildRemote
-    ? buildRemote({ remote: boundRemote })
-    : defaultRemote
 
   // Navigation without a request.
   const navigateTo: NavigateTo = (navPath, { action = 'push' } = {}) => {
@@ -559,7 +524,39 @@ export function createApp({
   }
 
   /**
-   * `data-sg-remote` forms (on the form or its submitter) become a `remote`.
+   * Without `buildVisitAndRemote`: a successful visit navigates (replacing
+   * history with `data-sg-replace`), and a failed one is left as it is.
+   */
+  const defaultBuildVisitAndRemote: BuildVisitAndRemote = (context) => {
+    const defaultVisit: ApplicationVisit = (visitPath, options = {}) => {
+      const { dataset, ...visitOptions } = options
+
+      return context.visit(visitPath, visitOptions).then((result) => {
+        if (!result.hasError) {
+          const wantsReplace = dataset?.sgReplace !== undefined
+          const action = wantsReplace ? 'replace' : result.navigationAction
+          context.navigateTo(result.pageKey, { action })
+        }
+        return result
+      })
+    }
+
+    const defaultRemote: ApplicationRemote = (remotePath, options = {}) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { dataset, ...remoteOptions } = options
+      return context.remote(remotePath, remoteOptions)
+    }
+
+    return { visit: defaultVisit, remote: defaultRemote }
+  }
+
+  const { visit, remote } = (buildVisitAndRemote || defaultBuildVisitAndRemote)(
+    { navigateTo, visit: superglueVisit, remote: boundRemote }
+  )
+
+  /**
+   * `data-sg-remote` and `data-sg-visit` forms (on the form or its
+   * submitter) become a `remote` or a Superglue visit.
    * Turbo's own submit listener runs after these handlers and skips events
    * whose default is prevented. Every other form is Turbo's.
    */
@@ -578,25 +575,31 @@ export function createApp({
       form.getAttribute('method') ||
       'GET'
     ).toUpperCase()
-    const markedRemote =
-      !!submitter?.hasAttribute(REMOTE_ATTRIBUTE) ||
-      form.hasAttribute(REMOTE_ATTRIBUTE)
+    const isMarked = (attribute: string) =>
+      !!submitter?.hasAttribute(attribute) || form.hasAttribute(attribute)
+    const markedVisit = isMarked(VISIT_ATTRIBUTE)
+    const markedRemote = isMarked(REMOTE_ATTRIBUTE)
     const action = submitter?.getAttribute('formaction') || form.action
-    const wantsRemote = isOwnForm && markedRemote
+    const wantsSuperglue = isOwnForm && (markedVisit || markedRemote)
 
-    if (wantsRemote) {
+    if (wantsSuperglue) {
       event.preventDefault()
       const body = new FormData(form, submitter)
       const pageKey = currentPageKey()
       const dataset = { ...form.dataset, ...submitter?.dataset }
+      const getUrl = new URL(action, baseUrl)
+      new URLSearchParams(body as unknown as URLSearchParams).forEach(
+        (value, key) => getUrl.searchParams.set(key, value)
+      )
+      const isGet = method === 'GET'
       let request: Promise<unknown>
 
-      if (method === 'GET') {
-        const url = new URL(action, baseUrl)
-        new URLSearchParams(body as unknown as URLSearchParams).forEach(
-          (value, key) => url.searchParams.set(key, value)
-        )
-        request = remote(url.toString(), { pageKey, dataset })
+      if (markedVisit && isGet) {
+        request = visit(getUrl.toString(), { dataset })
+      } else if (markedVisit) {
+        request = visit(action, { method, body, dataset })
+      } else if (isGet) {
+        request = remote(getUrl.toString(), { pageKey, dataset })
       } else {
         request = remote(action, { method, body, pageKey, dataset })
       }
@@ -652,9 +655,7 @@ export function createApp({
           search,
           navigateTo,
           copyTo,
-          // The context's type is shared with the standalone navigator;
-          // useTurboNavigation() reads it with this visit's type.
-          visit: visit as unknown as ApplicationVisit,
+          visit,
           remote,
         }}
       >
@@ -680,8 +681,8 @@ export function createApp({
   document.addEventListener('turbo:before-render', onBeforeRender)
   document.addEventListener('turbo:load', followRedirectedLocation)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
-  document.addEventListener('turbo:visit', onVisitStarted)
-  document.addEventListener('turbo:before-fetch-request', onBeforeFetchRequest)
+  document.addEventListener('turbo:visit', cancelSuperglueVisit)
+  document.addEventListener('turbo:submit-start', cancelSuperglueVisit)
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
   // for the first envelope Turbo renders.
@@ -697,11 +698,8 @@ export function createApp({
     document.removeEventListener('turbo:before-render', onBeforeRender)
     document.removeEventListener('turbo:load', followRedirectedLocation)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
-    document.removeEventListener('turbo:visit', onVisitStarted)
-    document.removeEventListener(
-      'turbo:before-fetch-request',
-      onBeforeFetchRequest
-    )
+    document.removeEventListener('turbo:visit', cancelSuperglueVisit)
+    document.removeEventListener('turbo:submit-start', cancelSuperglueVisit)
     reactRoot?.unmount()
     reactRoot = null
   }
@@ -717,9 +715,4 @@ export function createApp({
     uninstall,
     isMounted: () => reactRoot !== null,
   }
-}
-
-/** The navigation context, typed for the Turbo navigator's `visit`. */
-export function useTurboNavigation(): TurboNavigationContextProps {
-  return useContext(NavigationContext) as unknown as TurboNavigationContextProps
 }

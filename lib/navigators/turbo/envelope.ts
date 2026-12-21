@@ -9,6 +9,8 @@ export const APP_ATTRIBUTE = 'data-superglue-app'
 export const SAVED_PAGE_ATTRIBUTE = 'data-saved-page-key'
 /** Makes a link, a form or a form's submit button a `remote`. */
 export const REMOTE_ATTRIBUTE = 'data-sg-remote'
+/** Makes a link or a form a Superglue visit: JSON, then handed to Turbo. */
+export const VISIT_ATTRIBUTE = 'data-sg-visit'
 
 export const envelopeScriptIn = (body: Element) =>
   body.querySelector<HTMLScriptElement>(`script#${ENVELOPE_SCRIPT_ID}`)

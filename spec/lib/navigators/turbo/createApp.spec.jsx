@@ -27,6 +27,9 @@ function PostsIndex() {
     <div>
       <h1>{heading}</h1>
       <p>pageKey={pageKey}</p>
+      <a href="/posts/2" data-sg-visit="">
+        next
+      </a>
       <a href="/posts/1/like" data-sg-remote="">
         like
       </a>
@@ -40,11 +43,12 @@ function PostsIndex() {
   )
 }
 
-function buildPageResponse(heading) {
+function buildPageResponse(heading, overrides = {}) {
   return buildSaveResponse({
     componentIdentifier: 'posts/index',
     data: { heading },
     title: heading,
+    ...overrides,
   })
 }
 
@@ -86,6 +90,13 @@ function seenDefaultPrevented(event) {
 function buildTurbo() {
   return {
     visit: vi.fn(),
+    session: {
+      navigator: { stop: vi.fn() },
+      adapter: {
+        showVisitProgressBarAfterDelay: vi.fn(),
+        hideVisitProgressBar: vi.fn(),
+      },
+    },
     cache: {
       exemptPageFromPreview: vi.fn(),
       exemptPageFromCache: vi.fn(),
@@ -100,34 +111,6 @@ function startTurboVisit(path, action = 'advance') {
       detail: { url: new URL(path, window.location.href).href, action },
     })
   )
-}
-
-// Turbo's request for a visit: turbo:before-fetch-request from the document
-// (frames and prefetches dispatch it from their element).
-function fetchRequestFor(path, target = document.documentElement) {
-  const originalUrl = new URL(path, window.location.href)
-  const event = new CustomEvent('turbo:before-fetch-request', {
-    bubbles: true,
-    cancelable: true,
-    detail: { url: originalUrl, fetchOptions: {} },
-  })
-  target.dispatchEvent(event)
-  return { event, originalUrl }
-}
-
-// Turbo renders the next page: turbo:before-render, at the new URL.
-async function renderNextEnvelope(path, headingOrPage) {
-  const page =
-    typeof headingOrPage === 'string'
-      ? buildPageResponse(headingOrPage)
-      : headingOrPage
-  const newBody = document.createElement('body')
-  newBody.innerHTML = envelopeHTML(page)
-  const event = turboRenderEvent(newBody, vi.fn())
-  document.dispatchEvent(event)
-  window.history.replaceState({}, '', path)
-  await event.detail.render(document.body, newBody)
-  return event
 }
 
 function bootApp(Turbo) {
@@ -288,22 +271,29 @@ describe('createApp (turbo navigator)', () => {
     })
   })
 
-  it('sends data-sg-remote links through the remote buildRemote returns', () => {
+  it('sends data-sg-remote links through the remote buildVisitAndRemote returns', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     const appRemote = vi.fn(() => Promise.resolve({ hasError: false }))
-    const buildRemote = vi.fn(() => appRemote)
+    const buildVisitAndRemote = vi.fn(({ visit }) => ({
+      visit,
+      remote: appRemote,
+    }))
     app = createApp({
       Turbo: buildTurbo(),
       baseUrl: window.location.origin,
       mapping: { 'posts/index': PostsIndex },
-      buildRemote,
+      buildVisitAndRemote,
     })
     const link = screen.getByText('like')
 
     link.dispatchEvent(clickEvent())
 
-    expect(buildRemote).toHaveBeenCalledWith({ remote: expect.any(Function) })
+    expect(buildVisitAndRemote).toHaveBeenCalledWith({
+      navigateTo: expect.any(Function),
+      visit: expect.any(Function),
+      remote: expect.any(Function),
+    })
     expect(appRemote).toHaveBeenCalledWith(
       'http://localhost:3000/posts/1/like',
       expect.objectContaining({ pageKey: '/posts' })
@@ -365,7 +355,7 @@ describe('createApp (turbo navigator)', () => {
       Turbo: buildTurbo(),
       baseUrl: window.location.origin,
       mapping: { 'posts/index': PostsIndex },
-      buildRemote: () => appRemote,
+      buildVisitAndRemote: ({ visit }) => ({ visit, remote: appRemote }),
       Layout,
     })
     const outside = clickEvent()
@@ -380,137 +370,162 @@ describe('createApp (turbo navigator)', () => {
     expect(app.ujs.onClick).toEqual(expect.any(Function))
   })
 
-  it('hands a GET visit to Turbo and returns nothing', () => {
-    window.history.replaceState({}, '', '/posts')
-    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-    const Turbo = buildTurbo()
-    bootApp(Turbo)
+  describe('visit (a Superglue visit handed to Turbo)', () => {
+    function mockPage(path, heading, overrides = {}) {
+      fetchMock.mock(`begin:http://localhost:3000${path}`, {
+        body: JSON.stringify(buildPageResponse(heading, overrides)),
+        headers: { 'content-type': 'application/json' },
+      })
+    }
 
-    const returned = app.visit('/posts/2', { dataset: { sgReplace: 'true' } })
-
-    expect(returned).toBeUndefined()
-    expect(Turbo.visit).toHaveBeenCalledWith('http://localhost:3000/posts/2', {
-      action: 'replace',
-    })
-  })
-
-  it('applies a visit beforeSave to the envelope Turbo renders for it', async () => {
-    window.history.replaceState({}, '', '/posts')
-    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-    bootApp(buildTurbo())
-    const beforeSave = vi.fn((prev, next) => {
-      next.data.heading = next.data.heading + ' (merged)'
-      return next
-    })
-
-    app.visit('/posts/2', { beforeSave })
-    await renderNextEnvelope('/posts/2', 'Page two')
-
-    expect(beforeSave).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Page two (merged)')).toBeTruthy()
-  })
-
-  it('drops a pending beforeSave when another visit starts', async () => {
-    window.history.replaceState({}, '', '/posts')
-    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-    bootApp(buildTurbo())
-    const beforeSave = vi.fn((prev, next) => next)
-
-    app.visit('/posts/2', { beforeSave })
-    startTurboVisit('/posts/3')
-    startTurboVisit('/posts/2')
-    await renderNextEnvelope('/posts/2', 'Page two')
-
-    expect(beforeSave).not.toHaveBeenCalled()
-  })
-
-  it('drops a pending beforeSave when a form submission starts', async () => {
-    window.history.replaceState({}, '', '/posts')
-    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-    bootApp(buildTurbo())
-    const beforeSave = vi.fn((prev, next) => next)
-
-    app.visit('/posts/2', { beforeSave })
-    // A form submission's request is dispatched from its form.
-    const form = document.querySelector('form')
-    fetchRequestFor('/posts', form)
-    await renderNextEnvelope('/posts/2', 'Page two')
-
-    expect(beforeSave).not.toHaveBeenCalled()
-  })
-
-  describe('digging (props_at with a placeholder)', () => {
-    it('visits the clean URL and adds props_at to its request only', () => {
+    function bootOnPosts() {
       window.history.replaceState({}, '', '/posts')
       document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
       const Turbo = buildTurbo()
       bootApp(Turbo)
+      return Turbo
+    }
 
-      app.visit('/posts/2?props_at=data.heading')
-      const { event, originalUrl } = fetchRequestFor('/posts/2')
+    it('fetches the page as JSON, saves it and hands it to Turbo with navigateTo', async () => {
+      const Turbo = bootOnPosts()
+      mockPage('/posts/2', 'Page two')
 
-      expect(Turbo.visit).toHaveBeenCalledWith(
-        'http://localhost:3000/posts/2',
-        { action: 'advance' }
+      const result = await app.visit('/posts/2')
+      const [location, options] = Turbo.visit.mock.calls[0]
+
+      expect(result.hasError).toBe(false)
+      expect(result.pageKey).toEqual('/posts/2')
+      expect(app.store.getState().pages['/posts/2'].data.heading).toEqual(
+        'Page two'
       )
-      expect(event.detail.url.searchParams.get('props_at')).toEqual(
-        'data.heading'
+      expect(location).toEqual('/posts/2')
+      expect(options.action).toEqual('advance')
+      expect(options.response.responseHTML).toContain(
+        'data-saved-page-key="/posts/2"'
       )
-      expect(originalUrl.href).toEqual('http://localhost:3000/posts/2')
     })
 
-    it('leaves frame and prefetch requests alone', () => {
-      window.history.replaceState({}, '', '/posts')
-      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-      bootApp(buildTurbo())
-      const link = document.createElement('a')
-      document.body.append(link)
+    it('replaces history with data-sg-replace', async () => {
+      const Turbo = bootOnPosts()
+      mockPage('/posts/2', 'Page two')
 
-      app.visit('/posts/2?props_at=data.heading')
-      const { event } = fetchRequestFor('/posts/2', link)
+      await app.visit('/posts/2', { dataset: { sgReplace: '' } })
 
-      expect(event.detail.url.searchParams.has('props_at')).toBe(false)
+      expect(Turbo.visit.mock.calls[0][1].action).toEqual('replace')
     })
 
-    it('copies the placeholder and saves the graft into it with beforeSave', async () => {
-      window.history.replaceState({}, '', '/posts')
-      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-      bootApp(buildTurbo())
-      const beforeSave = vi.fn((prev, next) => {
-        next.data.heading = next.data.heading + ' (merged)'
-        return next
+    it('applies beforeSave to the page it saves', async () => {
+      bootOnPosts()
+      mockPage('/posts/2', 'Page two')
+      const beforeSave = vi.fn((prev, next) => ({
+        ...next,
+        data: { heading: 'changed' },
+      }))
+
+      await app.visit('/posts/2', { beforeSave })
+
+      expect(beforeSave).toHaveBeenCalled()
+      expect(app.store.getState().pages['/posts/2'].data.heading).toEqual(
+        'changed'
+      )
+    })
+
+    it('digs with props_at into a copy of the placeholder, under the clean URL', async () => {
+      const Turbo = bootOnPosts()
+      fetchMock.mock(
+        'begin:http://localhost:3000/posts/2?props_at=data.heading',
+        {
+          body: JSON.stringify(
+            buildGraftResponse({
+              componentIdentifier: 'posts/index',
+              data: 'Dug',
+              path: 'data.heading',
+            })
+          ),
+          headers: { 'content-type': 'application/json' },
+        }
+      )
+
+      await app.visit('/posts/2?props_at=data.heading', {
+        placeholderKey: '/posts',
       })
 
-      app.visit('/posts/2?props_at=data.heading', { beforeSave })
-      fetchRequestFor('/posts/2')
-      await renderNextEnvelope(
-        '/posts/2',
-        buildGraftResponse({
-          componentIdentifier: 'posts/index',
-          data: 'Dug heading',
-          path: 'data.heading',
-        })
-      )
-      const { pages } = app.store.getState()
-
-      expect(beforeSave).toHaveBeenCalledTimes(1)
-      expect(screen.getByText('Dug heading (merged)')).toBeTruthy()
-      expect(pages['/posts'].data.heading).toEqual('All posts')
+      expect(app.store.getState().pages['/posts/2'].data.heading).toEqual('Dug')
+      expect(Turbo.visit.mock.calls[0][0]).toEqual('/posts/2')
     })
 
-    it('visits in full when the placeholder is not stored', () => {
-      window.history.replaceState({}, '', '/posts')
-      document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
-      bootApp(buildTurbo())
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
+    it('cancels the visit Turbo is running when it starts, and shows the progress bar', async () => {
+      const Turbo = bootOnPosts()
+      mockPage('/posts/2', 'Page two')
 
-      app.visit('/posts/2?props_at=data.heading', {
-        placeholderKey: '/missing',
+      const visiting = app.visit('/posts/2')
+      const progressShown =
+        Turbo.session.adapter.showVisitProgressBarAfterDelay.mock.calls.length
+      await visiting
+
+      expect(Turbo.session.navigator.stop).toHaveBeenCalled()
+      expect(progressShown).toEqual(1)
+      expect(Turbo.session.adapter.hideVisitProgressBar).toHaveBeenCalled()
+    })
+
+    it('is cancelled by a Turbo visit that starts meanwhile', async () => {
+      const Turbo = bootOnPosts()
+      fetchMock.mock('begin:http://localhost:3000/posts/2', {
+        body: JSON.stringify(buildPageResponse('Page two')),
+        headers: { 'content-type': 'application/json' },
+        delay: 20,
       })
-      const { event } = fetchRequestFor('/posts/2')
 
-      expect(event.detail.url.searchParams.has('props_at')).toBe(false)
-      expect(console.warn).toHaveBeenCalled()
+      const visiting = app.visit('/posts/2').catch(() => 'aborted')
+      startTurboVisit('/about')
+
+      expect(await visiting).toEqual('aborted')
+      expect(Turbo.visit).not.toHaveBeenCalled()
+      expect(app.store.getState().pages['/posts/2']).toBeUndefined()
+    })
+
+    it('is cancelled by a Turbo form submission that starts meanwhile', async () => {
+      const Turbo = bootOnPosts()
+      fetchMock.mock('begin:http://localhost:3000/posts/2', {
+        body: JSON.stringify(buildPageResponse('Page two')),
+        headers: { 'content-type': 'application/json' },
+        delay: 20,
+      })
+
+      const visiting = app.visit('/posts/2').catch(() => 'aborted')
+      document.dispatchEvent(new CustomEvent('turbo:submit-start'))
+
+      expect(await visiting).toEqual('aborted')
+      expect(Turbo.visit).not.toHaveBeenCalled()
+    })
+
+    it('hands an HTML answer to Turbo as it is', async () => {
+      const Turbo = bootOnPosts()
+      fetchMock.mock('begin:http://localhost:3000/plain', {
+        status: 200,
+        body: '<html><body><h1>plain</h1></body></html>',
+        headers: { 'content-type': 'text/html' },
+      })
+
+      app.visit('/plain')
+      await vi.waitFor(() => expect(Turbo.visit).toHaveBeenCalled())
+      const [location, options] = Turbo.visit.mock.calls[0]
+
+      expect(location).toEqual('http://localhost:3000/plain')
+      expect(options.response.statusCode).toEqual(200)
+      expect(options.response.responseHTML).toContain('<h1>plain</h1>')
+    })
+
+    it('makes a data-sg-visit link a Superglue visit', async () => {
+      const Turbo = bootOnPosts()
+      mockPage('/posts/2', 'Page two')
+      const event = clickEvent()
+
+      screen.getByText('next').dispatchEvent(event)
+      await vi.waitFor(() => expect(Turbo.visit).toHaveBeenCalled())
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(app.store.getState().pages['/posts/2']).toBeDefined()
     })
   })
 
@@ -525,7 +540,7 @@ describe('createApp (turbo navigator)', () => {
       Turbo: buildTurbo(),
       baseUrl: window.location.origin,
       mapping: { 'posts/index': PostsIndex },
-      buildRemote: () => appRemote,
+      buildVisitAndRemote: ({ visit }) => ({ visit, remote: appRemote }),
     })
     const button = screen.getByText('like it')
 

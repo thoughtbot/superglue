@@ -70,7 +70,6 @@ import {
   REMOTE_ACTION,
   SAVED_PAGE_ATTRIBUTE,
   buildSyntheticEnvelope,
-  denormalizePage,
   envelopeScriptIn,
 } from './envelope'
 import {
@@ -182,43 +181,57 @@ export function createApp({
   }
 
   /**
-   * Saves the page in an envelope (fetched, or synthetic) and makes it
-   * current. Turbo has changed history already, so the URL is the page key.
+   * Saves a page response from the server and makes it current. Turbo has
+   * changed history already, so the URL is the page key.
    */
-  const saveEnvelope = (script: HTMLScriptElement) => {
+  const saveServerPage = (page: PageResponse) => {
+    const pageKey = locationPageKey()
+    const { assets } = store.getState().superglue
+    const hasReceivedPage = assets.length > 0
+    const pending = pendingSave?.pageKey === pageKey ? pendingSave : null
+    pendingSave = null
+    const dig = pending?.dig
+    const isGraft = page.action === 'graft'
+    const canLandGraft = !!dig && hasPage(dig.placeholder)
+
+    if (hasReceivedPage && needsRefresh(assets, page.assets)) {
+      window.location.reload()
+    } else if (isGraft && !canLandGraft) {
+      // A graft we didn't ask for has no page to land in. The URL is the
+      // clean one, so a full load renders the whole page.
+      window.location.reload()
+    } else {
+      if (isGraft && dig && dig.placeholder !== pageKey) {
+        store.dispatch(copyPage({ from: dig.placeholder, to: pageKey }))
+      }
+      const beforeSave = pending?.beforeSave
+      store.dispatch(receiveResponse({ pageKey, response: page }))
+      store.dispatch(saveAndProcessPage(pageKey, page, { beforeSave }))
+      if ('csrfToken' in page && page.csrfToken) {
+        store.dispatch(setCSRFToken({ csrfToken: page.csrfToken }))
+      }
+      activatePage(pageKey)
+    }
+  }
+
+  /**
+   * Makes the page in the envelope Turbo renders the current one, and says
+   * whether there is one. A synthetic envelope (navigateTo) only names a page
+   * in the store that built it; a web view without that page (Hotwire
+   * Native's modal web view) fetches it once Turbo has loaded.
+   */
+  const saveEnvelope = (script: HTMLScriptElement): boolean => {
     const savedPageKey = script.getAttribute(SAVED_PAGE_ATTRIBUTE)
 
     if (savedPageKey && hasPage(savedPageKey)) {
       activatePage(savedPageKey)
+      return true
+    } else if (savedPageKey) {
+      refreshAfterLoad()
+      return false
     } else {
-      const page = JSON.parse(script.textContent || '{}') as PageResponse
-      const pageKey = savedPageKey || locationPageKey()
-      const { assets } = store.getState().superglue
-      const hasReceivedPage = assets.length > 0
-      const pending = pendingSave?.pageKey === pageKey ? pendingSave : null
-      pendingSave = null
-      const dig = pending?.dig
-      const isGraft = page.action === 'graft'
-      const canLandGraft = !!dig && hasPage(dig.placeholder)
-
-      if (hasReceivedPage && needsRefresh(assets, page.assets)) {
-        window.location.reload()
-      } else if (isGraft && !canLandGraft) {
-        // A graft we didn't ask for has no page to land in. The URL is the
-        // clean one, so a full load renders the whole page.
-        window.location.reload()
-      } else {
-        if (isGraft && dig && dig.placeholder !== pageKey) {
-          store.dispatch(copyPage({ from: dig.placeholder, to: pageKey }))
-        }
-        const beforeSave = pending?.beforeSave
-        store.dispatch(receiveResponse({ pageKey, response: page }))
-        store.dispatch(saveAndProcessPage(pageKey, page, { beforeSave }))
-        if ('csrfToken' in page && page.csrfToken) {
-          store.dispatch(setCSRFToken({ csrfToken: page.csrfToken }))
-        }
-        activatePage(pageKey)
-      }
+      saveServerPage(JSON.parse(script.textContent || '{}') as PageResponse)
+      return true
     }
   }
 
@@ -310,6 +323,7 @@ export function createApp({
   // React is mounted: the Superglue page renders into the live root.
   const renderInPlace = async (kind: BodyKind, newBody: HTMLElement) => {
     // Let Turbo clone the outgoing page for its cache before React changes it.
+    // Without the page, React keeps the current one until it's fetched.
     await nextTick()
     flushSync(() => {
       if (kind === 'snapshot') {
@@ -332,10 +346,10 @@ export function createApp({
 
     if (kind === 'snapshot') {
       restorePage(locationPageKey())
-    } else {
-      saveEnvelope(script as HTMLScriptElement)
+      mount(newBody)
+    } else if (saveEnvelope(script as HTMLScriptElement)) {
+      mount(newBody)
     }
-    mount(newBody)
   }
 
   const onBeforeRender = (event: Event) => {
@@ -565,14 +579,11 @@ export function createApp({
   }
 
   function buildEnvelopeFor(pageKey: string): string {
-    const { pages, fragments } = store.getState()
-
     return buildSyntheticEnvelope({
       head: document.head,
       title: titleFor(pageKey),
       rootElementId,
       pageKey,
-      page: denormalizePage(pages[pageKey], fragments),
     })
   }
 
@@ -640,8 +651,9 @@ export function createApp({
   const bootScript = envelopeScriptIn(document.body)
   if (bootScript) {
     store.dispatch(historyChange({ pageKey: locationPageKey() }))
-    saveEnvelope(bootScript)
-    mount(document.body)
+    if (saveEnvelope(bootScript)) {
+      mount(document.body)
+    }
   }
 
   const uninstall = () => {

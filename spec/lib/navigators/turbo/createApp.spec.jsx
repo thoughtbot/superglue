@@ -3,7 +3,10 @@ import React, { useContext } from 'react'
 import fetchMock from 'fetch-mock'
 import { screen } from '@testing-library/react'
 import { createApp } from '../../../../lib/navigators/turbo'
-import { ENVELOPE_SCRIPT_ID } from '../../../../lib/navigators/turbo/envelope'
+import {
+  ENVELOPE_SCRIPT_ID,
+  SAVED_PAGE_ATTRIBUTE,
+} from '../../../../lib/navigators/turbo/envelope'
 import { NavigationContext, useContent } from '../../../../lib/index'
 import { buildSaveResponse, buildGraftResponse } from '../../../support/store'
 
@@ -49,6 +52,11 @@ function envelopeHTML(page) {
   return `<div id="app"></div><script type="application/json" id="${ENVELOPE_SCRIPT_ID}">${JSON.stringify(
     page
   )}</script>`
+}
+
+// What navigateTo hands Turbo: it names a page in the store that built it.
+function syntheticEnvelopeHTML(pageKey) {
+  return `<div id="app"></div><script type="application/json" id="${ENVELOPE_SCRIPT_ID}" ${SAVED_PAGE_ATTRIBUTE}="${pageKey}">{}</script>`
 }
 
 function buildTurbo() {
@@ -189,7 +197,68 @@ describe('createApp (turbo navigator)', () => {
     expect(options.response.responseHTML).toContain(
       'data-saved-page-key="/posts"'
     )
+    const sent = new DOMParser()
+      .parseFromString(options.response.responseHTML, 'text/html')
+      .getElementById(ENVELOPE_SCRIPT_ID)
+    expect(JSON.parse(sent.textContent)).toEqual({})
     expect(app.navigateTo('/missing')).toBe(false)
+  })
+
+  it('fetches the page when a fresh web view boots on a synthetic envelope', () => {
+    window.history.replaceState({}, '', '/posts/9')
+    document.body.innerHTML = syntheticEnvelopeHTML('/posts/9')
+    const Turbo = buildTurbo()
+
+    bootApp(Turbo)
+    expect(app.isMounted()).toBe(false)
+    expect(Turbo.visit).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new Event('turbo:load'))
+
+    expect(Turbo.visit).toHaveBeenCalledWith(window.location.href, {
+      action: 'replace',
+    })
+  })
+
+  it('fetches the page when a synthetic envelope names a page this store does not have', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    const Turbo = buildTurbo()
+    bootApp(Turbo)
+    const newBody = document.createElement('body')
+    newBody.innerHTML = syntheticEnvelopeHTML('/posts/9')
+    const event = turboRenderEvent(newBody, vi.fn())
+
+    document.dispatchEvent(event)
+    window.history.replaceState({}, '', '/posts/9')
+    await event.detail.render(document.body, newBody)
+    document.dispatchEvent(new Event('turbo:load'))
+
+    expect(Turbo.visit).toHaveBeenCalledWith(window.location.href, {
+      action: 'replace',
+    })
+  })
+
+  it('fetches the page, without mounting, when a plain page renders a synthetic envelope for a page it does not have', async () => {
+    window.history.replaceState({}, '', '/about')
+    document.body.innerHTML = '<p>plain</p>'
+    const Turbo = buildTurbo()
+    bootApp(Turbo)
+    const newBody = document.createElement('body')
+    newBody.innerHTML = syntheticEnvelopeHTML('/posts/9')
+    const defaultRender = vi.fn()
+    const event = turboRenderEvent(newBody, defaultRender)
+
+    document.dispatchEvent(event)
+    window.history.replaceState({}, '', '/posts/9')
+    await event.detail.render(document.body, newBody)
+    document.dispatchEvent(new Event('turbo:load'))
+
+    expect(defaultRender).toHaveBeenCalled()
+    expect(app.isMounted()).toBe(false)
+    expect(Turbo.visit).toHaveBeenCalledWith(window.location.href, {
+      action: 'replace',
+    })
   })
 
   it('sends sg:remote links through the remote buildRemote returns', () => {

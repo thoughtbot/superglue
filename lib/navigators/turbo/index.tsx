@@ -18,11 +18,9 @@
  * |                        | refresh visit          |                            |
  * | anything else          | Turbo swaps, unmount   | Turbo only                 |
  *
- * Non-GET visits and form submits inside the React root are Superglue's own
- * JSON requests: not redirected saves in place; redirected is handed to
- * Turbo as a pre-loaded, self-contained envelope; an HTML answer is handed
- * to Turbo as is. `data-turbo-action="sg:remote"` on links and forms makes a
- * Superglue `remote` instead of a visit.
+ * Forms are Turbo's. `data-sg-remote` on a link, a form or a form's submit
+ * button inside the React root makes a Superglue `remote` instead of a visit
+ * or a submission.
  *
  * restoreStrategy maps onto Turbo's cache: `fromCacheOnly` restores the
  * snapshot, `fromCacheAndRevisitInBackground` restores it and then refreshes
@@ -67,7 +65,7 @@ import {
 } from '../../types'
 import {
   APP_ATTRIBUTE,
-  REMOTE_ACTION,
+  REMOTE_ATTRIBUTE,
   SAVED_PAGE_ATTRIBUTE,
   buildSyntheticEnvelope,
   envelopeScriptIn,
@@ -81,7 +79,7 @@ import {
 } from './types'
 
 export * from './types'
-export { ENVELOPE_SCRIPT_ID, REMOTE_ACTION } from './envelope'
+export { ENVELOPE_SCRIPT_ID, REMOTE_ATTRIBUTE } from './envelope'
 
 type WithTitle = { title?: string }
 
@@ -436,11 +434,10 @@ export function createApp({
   }
 
   const linkWantsRemote = (link: Element) =>
-    link.getAttribute('data-turbo-action') === REMOTE_ACTION &&
-    isInsideReactRoot(link)
+    link.hasAttribute(REMOTE_ATTRIBUTE) && isInsideReactRoot(link)
 
-  // `data-turbo-action="sg:remote"` links: a remote, not a visit. Turbo only
-  // prevents the click's default when it follows the link, so prevent both.
+  // `data-sg-remote` links: a remote, not a visit. Turbo only prevents the
+  // click's default when it follows the link, so prevent both.
   const onTurboClick = (event: Event) => {
     const link = event.target as Element
     const { url, originalEvent } = (event as CustomEvent<TurboClickDetail>)
@@ -536,7 +533,7 @@ export function createApp({
   }
 
   /**
-   * `sg:remote` forms (on the form or its submitter) inside the React root
+   * `data-sg-remote` forms (on the form or its submitter) inside the React root
    * become a `remote`. Turbo's own submit listener always runs after this
    * one (it re-adds itself on each submit) and skips events whose default
    * is prevented. Every other form is Turbo's.
@@ -556,11 +553,11 @@ export function createApp({
       form.getAttribute('method') ||
       'GET'
     ).toUpperCase()
-    const turboAction =
-      submitter?.getAttribute('data-turbo-action') ||
-      form.getAttribute('data-turbo-action')
+    const markedRemote =
+      !!submitter?.hasAttribute(REMOTE_ATTRIBUTE) ||
+      form.hasAttribute(REMOTE_ATTRIBUTE)
     const action = submitter?.getAttribute('formaction') || form.action
-    const wantsRemote = isOwnForm && turboAction === REMOTE_ACTION
+    const wantsRemote = isOwnForm && markedRemote
 
     if (wantsRemote) {
       event.preventDefault()

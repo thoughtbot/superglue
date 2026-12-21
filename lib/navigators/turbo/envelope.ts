@@ -7,8 +7,8 @@ export const ENVELOPE_SCRIPT_ID = 'superglue-page'
 export const APP_ATTRIBUTE = 'data-superglue-app'
 /** On a synthetic envelope: the page is in the store under this key. */
 export const SAVED_PAGE_ATTRIBUTE = 'data-saved-page-key'
-/** `data-turbo-action` value that makes a link or form a `remote`. */
-export const REMOTE_ACTION = 'sg:remote'
+/** Makes a link, a form or a form's submit button a `remote`. */
+export const REMOTE_ATTRIBUTE = 'data-sg-remote'
 
 export const envelopeScriptIn = (body: Element) =>
   body.querySelector<HTMLScriptElement>(`script#${ENVELOPE_SCRIPT_ID}`)

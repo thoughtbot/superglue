@@ -65,7 +65,7 @@ export type TurboNavigationContextProps = Omit<
 
 /**
  * Wraps Superglue's `remote`, e.g. for a progress bar or app-wide error
- * handling. The navigator, `sg:remote` links and forms, and the navigation
+ * handling. The navigator, `data-sg-remote` links and forms, and the navigation
  * context all use what it returns. `visit` needs no wrapper: Turbo owns
  * navigation, its progress and its errors.
  */

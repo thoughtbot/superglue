@@ -27,13 +27,13 @@ function PostsIndex() {
     <div>
       <h1>{heading}</h1>
       <p>pageKey={pageKey}</p>
-      <a href="/posts/1/like" data-turbo-action="sg:remote">
+      <a href="/posts/1/like" data-sg-remote="">
         like
       </a>
       <form action="/posts" method="post">
         <button>create</button>
       </form>
-      <form action="/posts/1/like" method="post" data-turbo-action="sg:remote">
+      <form action="/posts/1/like" method="post" data-sg-remote>
         <button>like it</button>
       </form>
     </div>
@@ -264,7 +264,7 @@ describe('createApp (turbo navigator)', () => {
     })
   })
 
-  it('sends sg:remote links through the remote buildRemote returns', () => {
+  it('sends data-sg-remote links through the remote buildRemote returns', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     const appRemote = vi.fn(() => Promise.resolve({ hasError: false }))
@@ -294,7 +294,7 @@ describe('createApp (turbo navigator)', () => {
     expect(app.remote).toBe(appRemote)
   })
 
-  it('makes an sg:remote link a remote instead of a visit', () => {
+  it('makes a data-sg-remote link a remote instead of a visit', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     bootApp(buildTurbo())
@@ -453,7 +453,7 @@ describe('createApp (turbo navigator)', () => {
     })
   })
 
-  it('makes an sg:remote form a remote and disables its button meanwhile', async () => {
+  it('makes a data-sg-remote form a remote and disables its button meanwhile', async () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     let finishRemote
@@ -481,7 +481,7 @@ describe('createApp (turbo navigator)', () => {
     expect(button.disabled).toBe(false)
   })
 
-  it('leaves a form that is not sg:remote to Turbo', () => {
+  it('leaves a form without data-sg-remote to Turbo', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
     bootApp(buildTurbo())

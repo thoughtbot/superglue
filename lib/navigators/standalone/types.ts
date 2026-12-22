@@ -50,12 +50,10 @@ export interface Handlers {
 }
 
 export type UJSHandlers = ({
-  ujsAttributePrefix,
   visit,
   remote,
   store,
 }: {
-  ujsAttributePrefix: string
   visit: ApplicationVisit
   remote: ApplicationRemote
   store: SuperglueStore

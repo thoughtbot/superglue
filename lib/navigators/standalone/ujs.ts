@@ -7,24 +7,23 @@ import {
 } from '../../types'
 import { Handlers, UJSHandlers } from './types'
 
+const VISIT_ATTRIBUTE = 'data-sg-visit'
+const REMOTE_ATTRIBUTE = 'data-sg-remote'
+
 export class HandlerBuilder {
-  public attributePrefix: string
   public visit: ApplicationVisit
   public remote: ApplicationRemote
   private store: SuperglueStore
 
   constructor({
-    ujsAttributePrefix,
     visit,
     remote,
     store,
   }: {
-    ujsAttributePrefix: string
     visit: ApplicationVisit
     remote: ApplicationRemote
     store: SuperglueStore
   }) {
-    this.attributePrefix = ujsAttributePrefix
     this.isUJS = this.isUJS.bind(this)
     this.store = store
 
@@ -56,8 +55,8 @@ export class HandlerBuilder {
   }
 
   isUJS(node: HTMLFormElement | HTMLAnchorElement): boolean {
-    const hasVisit = node.hasAttribute(this.attributePrefix + '-visit')
-    const hasRemote = node.hasAttribute(this.attributePrefix + '-remote')
+    const hasVisit = node.hasAttribute(VISIT_ATTRIBUTE)
+    const hasRemote = node.hasAttribute(REMOTE_ATTRIBUTE)
 
     return hasVisit || hasRemote
   }
@@ -115,11 +114,11 @@ export class HandlerBuilder {
   ): void {
     const dataset = { ...linkOrForm.dataset }
 
-    if (linkOrForm.hasAttribute(this.attributePrefix + '-visit')) {
+    if (linkOrForm.hasAttribute(VISIT_ATTRIBUTE)) {
       this.visit(url, { ...opts, dataset })
     }
 
-    if (linkOrForm.hasAttribute(this.attributePrefix + '-remote')) {
+    if (linkOrForm.hasAttribute(REMOTE_ATTRIBUTE)) {
       const { currentPageKey } = this.store.getState().superglue
       this.remote(url, {
         ...opts,
@@ -137,16 +136,10 @@ export class HandlerBuilder {
   }
 }
 
-export const ujsHandlers: UJSHandlers = ({
-  ujsAttributePrefix,
-  visit,
-  remote,
-  store,
-}) => {
+export const ujsHandlers: UJSHandlers = ({ visit, remote, store }) => {
   const builder = new HandlerBuilder({
     visit,
     remote,
-    ujsAttributePrefix,
     store,
   })
 

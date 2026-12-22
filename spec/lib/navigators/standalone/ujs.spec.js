@@ -26,7 +26,7 @@ describe('ujs', () => {
       preventDefault: () => {},
       target: createFakeLinkTarget({
         href: '/foo',
-        'data-visit': true,
+        'data-sg-visit': true,
         ...attrs,
       }),
     }
@@ -37,7 +37,7 @@ describe('ujs', () => {
       preventDefault: () => {},
       target: createFakeLinkTarget({
         href: '/foo',
-        'data-remote': 'true',
+        'data-sg-remote': 'true',
         ...attrs,
       }),
     }
@@ -45,12 +45,10 @@ describe('ujs', () => {
 
   describe('onClick', () => {
     it('calls visit on a valid link', () => {
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
       const store = {}
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         visit,
       })
@@ -61,17 +59,15 @@ describe('ujs', () => {
 
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'GET',
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
     })
 
     it('calls visit with the dataset of the element', () => {
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
       const store = {}
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         visit,
       })
@@ -82,12 +78,11 @@ describe('ujs', () => {
 
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'GET',
-        dataset: { visit: 'true', abcUnrelated: 'hello' },
+        dataset: { sgVisit: 'true', abcUnrelated: 'hello' },
       })
     })
 
     it('calls remote if a link is enabled with remote', () => {
-      const ujsAttributePrefix = 'data'
       const remote = vi.fn()
       const store = {
         getState: () => {
@@ -100,7 +95,6 @@ describe('ujs', () => {
       }
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         remote,
       })
@@ -111,52 +105,47 @@ describe('ujs', () => {
       expect(remote).toHaveBeenCalledWith('/foo', {
         method: 'GET',
         pageKey: '/current',
-        dataset: { remote: 'true' },
+        dataset: { sgRemote: 'true' },
       })
     })
 
     it('calls remote for a remote attribute without a value', () => {
-      const ujsAttributePrefix = 'data'
       const remote = vi.fn()
       const store = {
         getState: () => ({ superglue: { currentPageKey: '/current' } }),
       }
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         remote,
       })
 
       const { onClick } = builder.handlers()
-      onClick(createFakeRemoteEvent({ 'data-remote': '' }))
+      onClick(createFakeRemoteEvent({ 'data-sg-remote': '' }))
 
       expect(remote).toHaveBeenCalledWith('/foo', {
         method: 'GET',
         pageKey: '/current',
-        dataset: { remote: '' },
+        dataset: { sgRemote: '' },
       })
     })
 
     it('calls visit for a visit attribute without a value', () => {
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store: {},
         visit,
       })
 
       const { onClick } = builder.handlers()
-      onClick(createFakeEvent({ 'data-visit': '' }))
+      onClick(createFakeEvent({ 'data-sg-visit': '' }))
 
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'GET',
-        dataset: { visit: '' },
+        dataset: { sgVisit: '' },
       })
     })
 
     it('calls remote with the datasest of the element', () => {
-      const ujsAttributePrefix = 'data'
       const remote = vi.fn()
       const store = {
         getState: () => {
@@ -169,7 +158,6 @@ describe('ujs', () => {
       }
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         remote,
       })
@@ -180,17 +168,15 @@ describe('ujs', () => {
       expect(remote).toHaveBeenCalledWith('/foo', {
         method: 'GET',
         pageKey: '/current',
-        dataset: { remote: 'true', abcUnrelated: '123' },
+        dataset: { sgRemote: 'true', abcUnrelated: '123' },
       })
     })
 
     it('does not call visit on an link does not have the visit attribute data-visit', () => {
       const store = {}
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         visit,
       })
@@ -206,17 +192,15 @@ describe('ujs', () => {
       onClick(fakeEvent)
 
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
     })
 
     it('does not call visit on an non-standard link', () => {
       const store = {}
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         visit,
         store,
       })
@@ -227,49 +211,49 @@ describe('ujs', () => {
       fakeEvent.which = 2
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       fakeEvent.metaKey = 1
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       fakeEvent.metaKey = 1
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       fakeEvent.ctrlKey = 1
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       fakeEvent.shiftKey = 1
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       fakeEvent.altKey = 1
       onClick(fakeEvent)
       expect(visit).not.toHaveBeenCalledWith('/foo', {
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
 
       fakeEvent = createFakeEvent()
       onClick(fakeEvent)
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'GET',
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
     })
   })
@@ -299,7 +283,7 @@ describe('ujs', () => {
         target: createFakeFormTarget({
           action: '/foo',
           method: 'POST',
-          'data-visit': 'true',
+          'data-sg-visit': 'true',
         }),
       }
     }
@@ -310,18 +294,16 @@ describe('ujs', () => {
         target: createFakeFormTarget({
           action: '/foo',
           method: 'POST',
-          'data-remote': 'true',
+          'data-sg-remote': 'true',
         }),
       }
     }
 
     it('succssfully posts a form with a visit attribute', () => {
       const store = {}
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         visit,
         store,
       })
@@ -336,7 +318,7 @@ describe('ujs', () => {
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'POST',
         body: { some: 'Body' },
-        dataset: { visit: 'true' },
+        dataset: { sgVisit: 'true' },
       })
     })
 
@@ -350,11 +332,9 @@ describe('ujs', () => {
           }
         },
       }
-      const ujsAttributePrefix = 'data'
       const remote = vi.fn()
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         remote,
       })
@@ -370,17 +350,15 @@ describe('ujs', () => {
         method: 'POST',
         pageKey: '/current',
         body: { some: 'Body' },
-        dataset: { remote: 'true' },
+        dataset: { sgRemote: 'true' },
       })
     })
 
     it('does not posts a form without a visit attribute', () => {
       const store = {}
-      const ujsAttributePrefix = 'data'
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
-        ujsAttributePrefix,
         store,
         visit,
       })
@@ -396,7 +374,7 @@ describe('ujs', () => {
         if (attr === 'method') {
           return 'POST'
         }
-        if (attr === 'data-visit') {
+        if (attr === 'data-sg-visit') {
           return false
         }
       }

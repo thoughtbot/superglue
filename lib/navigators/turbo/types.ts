@@ -1,9 +1,4 @@
-import {
-  ComponentType,
-  FormEvent as ReactFormEvent,
-  MouseEvent as ReactMouseEvent,
-  ReactNode,
-} from 'react'
+import { ComponentType, ReactNode } from 'react'
 import {
   ApplicationRemote,
   ApplicationVisit,
@@ -11,7 +6,7 @@ import {
   NavigateTo,
   SuperglueStore,
 } from '../../types'
-import { BuildVisitAndRemote } from '../standalone/types'
+import { BuildVisitAndRemote, Handlers } from '../standalone/types'
 
 /** A pre-loaded response, as Turbo builds it after a form submission. */
 export type TurboVisitResponse = {
@@ -51,10 +46,7 @@ export interface TurboLike {
  * or submission. Put them on the element
  * whose clicks and submits Superglue should handle, usually in your Layout.
  */
-export type TurboUJSHandlers = {
-  onClick: (event: ReactMouseEvent<HTMLElement>) => void
-  onSubmit: (event: ReactFormEvent<HTMLElement>) => void
-}
+export type TurboUJSHandlers = Handlers
 
 /** Props of the Layout `createApp` renders around every page. */
 export type TurboLayoutProps = {

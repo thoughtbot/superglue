@@ -45,8 +45,8 @@ export type NavigationProviderProps = {
 }
 
 export interface Handlers {
-  onClick: (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => void
-  onSubmit: (event: React.FormEvent<HTMLDivElement>) => void
+  onClick: (event: React.MouseEvent<HTMLElement, MouseEvent>) => void
+  onSubmit: (event: React.FormEvent<HTMLElement>) => void
 }
 
 export type UJSHandlers = ({

@@ -47,7 +47,7 @@ export class HandlerBuilder {
   }
 
   isNonStandardClick(
-    event: React.MouseEvent<HTMLDivElement, MouseEvent>
+    event: React.MouseEvent<HTMLElement, MouseEvent>
   ): boolean {
     return (
       event.button > 0 ||
@@ -72,7 +72,7 @@ export class HandlerBuilder {
     return hasVisit || hasRemote
   }
 
-  handleSubmit(event: React.FormEvent<HTMLDivElement>): void {
+  handleSubmit(event: React.FormEvent<HTMLElement>): void {
     const form = event.target
 
     if (!(form instanceof HTMLFormElement) || event.defaultPrevented) {
@@ -125,7 +125,7 @@ export class HandlerBuilder {
     }
   }
 
-  handleClick(event: React.MouseEvent<HTMLDivElement, MouseEvent>): void {
+  handleClick(event: React.MouseEvent<HTMLElement, MouseEvent>): void {
     if (!(event.target instanceof Element)) {
       return
     }

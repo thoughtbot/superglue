@@ -314,7 +314,7 @@ describe('createApp (turbo navigator)', () => {
       remote: expect.any(Function),
     })
     expect(appRemote).toHaveBeenCalledWith(
-      'http://localhost:3000/posts/1/like',
+      '/posts/1/like',
       expect.objectContaining({ pageKey: '/posts' })
     )
     expect(app.remote).toBe(appRemote)
@@ -617,7 +617,7 @@ describe('createApp (turbo navigator)', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(appRemote).toHaveBeenCalledWith(
-      'http://localhost:3000/posts/1/like',
+      '/posts/1/like',
       expect.objectContaining({ method: 'POST', pageKey: '/posts' })
     )
     expect(disabledDuring).toBe(true)

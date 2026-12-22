@@ -68,6 +68,7 @@ import {
 } from '../../types'
 import { BuildVisitAndRemote } from '../standalone/types'
 import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
+import { ujsHandlers } from '../ujs'
 import {
   APP_ATTRIBUTE,
   REMOTE_ATTRIBUTE,
@@ -388,51 +389,6 @@ export function createApp({
     )
   }
 
-  /**
-   * A click Turbo would follow on a `data-sg-remote` or `data-sg-visit` link. Turbo skips a
-   * click whose default is prevented, and these handlers run (at the React
-   * root) before Turbo's listener on the window.
-   */
-  const isRemoteLinkClick = (
-    event: React.MouseEvent<HTMLElement>,
-    link: HTMLAnchorElement | null
-  ): link is HTMLAnchorElement => {
-    const isPlainClick =
-      event.button === 0 &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.shiftKey &&
-      !event.altKey
-    const isFollowable =
-      !!link &&
-      (link.hasAttribute(REMOTE_ATTRIBUTE) ||
-        link.hasAttribute(VISIT_ATTRIBUTE)) &&
-      !link.hasAttribute('download') &&
-      !link.hasAttribute('target') &&
-      link.origin === new URL(baseUrl).origin
-
-    return !event.defaultPrevented && isPlainClick && isFollowable
-  }
-
-  const onClick = (event: React.MouseEvent<HTMLElement>) => {
-    const target = event.target as Element
-    const link = target.closest<HTMLAnchorElement>('a[href]')
-
-    if (isRemoteLinkClick(event, link)) {
-      const dataset = { ...link.dataset }
-      event.preventDefault()
-
-      if (link.hasAttribute(VISIT_ATTRIBUTE)) {
-        void visit(link.href, { dataset }).catch(() => undefined)
-      } else {
-        void remote(link.href, {
-          pageKey: currentPageKey(),
-          dataset,
-        }).catch(() => undefined)
-      }
-    }
-  }
-
   const onBeforePrefetch = (event: Event) => {
     const link = event.target as Element
 
@@ -571,70 +527,12 @@ export function createApp({
   )
 
   /**
-   * `data-sg-remote` and `data-sg-visit` forms (on the form or its
-   * submitter) become a `remote` or a Superglue visit.
-   * Turbo's own submit listener runs after these handlers and skips events
-   * whose default is prevented. Every other form is Turbo's.
+   * The `data-sg-remote` and `data-sg-visit` handlers, as in the standalone
+   * navigator. They run at the React root, before Turbo's own listeners on
+   * the window, and Turbo skips a click or submit whose default they
+   * prevented. Every other link and form is Turbo's.
    */
-  const onSubmit = (event: React.FormEvent<HTMLElement>) => {
-    const form = event.target
-    if (!(form instanceof HTMLFormElement)) return
-
-    const submitter = (event.nativeEvent as SubmitEvent)
-      .submitter as HTMLButtonElement | null
-    const isOwnForm =
-      !event.defaultPrevented &&
-      new URL(form.action, baseUrl).origin === new URL(baseUrl).origin
-    const method = (
-      submitter?.getAttribute('formmethod') ||
-      form.getAttribute('method') ||
-      'GET'
-    ).toUpperCase()
-    const isMarked = (attribute: string) =>
-      !!submitter?.hasAttribute(attribute) || form.hasAttribute(attribute)
-    const markedVisit = isMarked(VISIT_ATTRIBUTE)
-    const markedRemote = isMarked(REMOTE_ATTRIBUTE)
-    const action = submitter?.getAttribute('formaction') || form.action
-    const wantsSuperglue = isOwnForm && (markedVisit || markedRemote)
-
-    if (wantsSuperglue) {
-      event.preventDefault()
-      const body = new FormData(form, submitter)
-      const pageKey = currentPageKey()
-      const dataset = { ...form.dataset, ...submitter?.dataset }
-      const getUrl = new URL(action, baseUrl)
-      new URLSearchParams(body as unknown as URLSearchParams).forEach(
-        (value, key) => getUrl.searchParams.set(key, value)
-      )
-      const isGet = method === 'GET'
-      let request: Promise<unknown>
-
-      if (markedVisit && isGet) {
-        request = visit(getUrl.toString(), { dataset })
-      } else if (markedVisit) {
-        request = visit(action, { method, body, dataset })
-      } else if (isGet) {
-        request = remote(getUrl.toString(), { pageKey, dataset })
-      } else {
-        request = remote(action, { method, body, pageKey, dataset })
-      }
-
-      // Like Turbo does for its own forms: no double submits meanwhile.
-      const shouldDisable = !!submitter && !submitter.disabled
-      if (submitter && shouldDisable) {
-        submitter.disabled = true
-      }
-      void request
-        .catch(() => undefined)
-        .finally(() => {
-          if (submitter && shouldDisable) {
-            submitter.disabled = false
-          }
-        })
-    }
-  }
-
-  const ujs: TurboUJSHandlers = { onClick, onSubmit }
+  const ujs: TurboUJSHandlers = ujsHandlers({ visit, remote, store, baseUrl })
 
   function buildEnvelopeFor(pageKey: string): string {
     return buildSyntheticEnvelope({

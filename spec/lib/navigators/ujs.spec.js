@@ -444,3 +444,17 @@ describe('ujs forms', () => {
     expect(visit.mock.calls[0][1].body.get('q')).toEqual('glue')
   })
 })
+
+describe('ujs links', () => {
+  it('visits a link marked with both data-sg-visit and data-sg-remote', () => {
+    document.body.innerHTML = `<a href="/posts" data-sg-visit data-sg-remote>posts</a>`
+    const visit = vi.fn()
+    const remote = vi.fn()
+    const { onClick } = buildHandlers({ visit, remote })
+
+    onClick(buildEvent(document.querySelector('a')))
+
+    expect(visit).toHaveBeenCalledTimes(1)
+    expect(remote).not.toHaveBeenCalled()
+  })
+})

@@ -116,9 +116,7 @@ export class HandlerBuilder {
 
     if (linkOrForm.hasAttribute(VISIT_ATTRIBUTE)) {
       this.visit(url, { ...opts, dataset })
-    }
-
-    if (linkOrForm.hasAttribute(REMOTE_ATTRIBUTE)) {
+    } else {
       const { currentPageKey } = this.store.getState().superglue
       this.remote(url, {
         ...opts,

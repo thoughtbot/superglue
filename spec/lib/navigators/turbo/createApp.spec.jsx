@@ -211,6 +211,25 @@ describe('createApp (turbo navigator)', () => {
     expect(app.navigateTo('/missing')).toBe(false)
   })
 
+  it('updates the stored page before navigateTo hands it to Turbo', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    const Turbo = buildTurbo()
+    bootApp(Turbo)
+
+    const navigated = app.navigateTo('/posts', {
+      updateContent: (draft) => {
+        draft.heading = 'Updated posts'
+      },
+    })
+
+    expect(navigated).toBe(true)
+    expect(app.store.getState().pages['/posts'].data.heading).toEqual(
+      'Updated posts'
+    )
+    expect(Turbo.visit).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches the page when a fresh web view boots on a synthetic envelope', () => {
     window.history.replaceState({}, '', '/posts/9')
     document.body.innerHTML = syntheticEnvelopeHTML('/posts/9')

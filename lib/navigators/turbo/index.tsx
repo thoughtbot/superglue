@@ -35,7 +35,6 @@ import React, { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, hydrateRoot, Root } from 'react-dom/client'
 import { Provider as ReduxProvider, useSelector } from 'react-redux'
-import { Immer } from 'immer'
 import { createStore } from '../../store'
 import { urlToPageKey, needsRefresh } from '../../utils'
 import { isValidContent } from '../../utils/request'
@@ -49,7 +48,6 @@ import {
   receiveResponse,
   historyChange,
   saveResponse,
-  updateContent,
 } from '../../actions'
 import {
   NavigationContext,
@@ -60,7 +58,6 @@ import {
   ApplicationVisit,
   ApplicationRemote,
   ErrorResult,
-  NavigateTo,
   CopyTo,
   Page,
   PageResponse,
@@ -70,6 +67,7 @@ import {
   VisitResult,
 } from '../../types'
 import { BuildVisitAndRemote } from '../standalone/types'
+import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
 import {
   APP_ATTRIBUTE,
   REMOTE_ATTRIBUTE,
@@ -94,9 +92,6 @@ export {
 } from './envelope'
 
 type WithTitle = { title?: string }
-
-const immer = new Immer()
-immer.setAutoFreeze(false)
 
 type RenderElement = (
   currentBody: HTMLElement,
@@ -454,9 +449,12 @@ export function createApp({
   // ---------------------------------------------------------------- visits
 
   /** Hands Turbo a stored page as a self-contained envelope. */
-  const visitStoredPage = (pageKey: string, action: TurboVisitAction) => {
+  const showStoredPage: ShowStoredPage = ({ pageKey, action }) => {
+    const turboAction: TurboVisitAction =
+      action === 'push' ? 'advance' : 'replace'
+
     Turbo.visit(pageKey, {
-      action,
+      action: turboAction,
       response: {
         statusCode: 200,
         redirected: false,
@@ -540,26 +538,7 @@ export function createApp({
     webRemote(store, remotePath, options)
 
   // Navigation without a request.
-  const navigateTo: NavigateTo = (
-    navPath,
-    { action = 'push', updateContent: updater } = {}
-  ) => {
-    const nextPageKey = urlToPageKey(navPath)
-
-    if (action === 'none' || !hasPage(nextPageKey)) {
-      return false
-    } else {
-      if (updater) {
-        const currentData = store.getState().pages[nextPageKey].data
-        const updatedData = immer.produce(currentData, updater)
-        store.dispatch(
-          updateContent({ pageKey: nextPageKey, data: updatedData })
-        )
-      }
-      visitStoredPage(nextPageKey, action === 'push' ? 'advance' : 'replace')
-      return true
-    }
-  }
+  const navigateTo = buildNavigateTo(store, { showStoredPage })
 
   /**
    * Without `buildVisitAndRemote`: a successful visit navigates (replacing

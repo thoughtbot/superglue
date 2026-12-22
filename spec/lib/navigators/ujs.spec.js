@@ -458,12 +458,32 @@ describe('ujs forms', () => {
 
     onSubmit(buildEvent(form))
 
-    expect(visit).toHaveBeenCalledWith('/search', {
+    expect(visit).toHaveBeenCalledWith('/search?q=glue', {
       method: 'GET',
-      body: expect.any(FormData),
       dataset: { sgVisit: '' },
     })
-    expect(visit.mock.calls[0][1].body.get('q')).toEqual('glue')
+  })
+
+  it("puts a GET form's fields in the URL it visits, so a props_at field digs", () => {
+    document.body.innerHTML = `
+      <form action="/posts?page=1" method="get" data-sg-visit>
+        <input name="props_at" value="data.header">
+        <input name="tags[]" value="a">
+        <input name="tags[]" value="b">
+      </form>
+    `
+    const visit = vi.fn(() => Promise.resolve({ hasError: false }))
+    const { onSubmit } = buildHandlers({ visit })
+
+    onSubmit(buildEvent(document.querySelector('form')))
+
+    const [url, options] = visit.mock.calls[0]
+    const { pathname, searchParams } = new URL(url, 'https://example.com')
+    expect(pathname).toEqual('/posts')
+    expect(searchParams.get('page')).toEqual('1')
+    expect(searchParams.get('props_at')).toEqual('data.header')
+    expect(searchParams.getAll('tags[]')).toEqual(['a', 'b'])
+    expect(options.body).toBeUndefined()
   })
 
   it('uses the attributes of the button that submitted the form', () => {

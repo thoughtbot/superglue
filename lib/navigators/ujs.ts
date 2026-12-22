@@ -6,6 +6,7 @@ import {
   VisitProps,
 } from '../types'
 import { Handlers, UJSHandlers } from './standalone/types'
+import { withFormData } from '../utils'
 
 const VISIT_ATTRIBUTE = 'data-sg-visit'
 const REMOTE_ATTRIBUTE = 'data-sg-remote'
@@ -108,10 +109,19 @@ export class HandlerBuilder {
       'GET'
     ).toUpperCase()
 
-    const request = this.visitOrRemote(elements, url, {
-      method,
-      body: new FormData(form, submitter),
-    })
+    const body = new FormData(form, submitter)
+    const isGet = method === 'GET'
+    // A GET's fields go in the URL up front, so a visit sees all of it, e.g.
+    // a props_at field to dig with.
+    let request: Promise<unknown>
+
+    if (isGet) {
+      request = this.visitOrRemote(elements, withFormData(url, body), {
+        method,
+      })
+    } else {
+      request = this.visitOrRemote(elements, url, { method, body })
+    }
 
     // Like the browser's own submissions with Turbo: no double submits
     // while the request runs.

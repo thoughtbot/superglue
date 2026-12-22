@@ -4,7 +4,7 @@ import { Provider as ReduxProvider } from 'react-redux'
 import { urlToPageKey } from '../../utils'
 import { saveAndProcessPage } from '../../action_creators'
 import { webVisit, webRemote } from '../../action_creators/web'
-import { historyChange, setCSRFToken, receiveResponse } from '../../actions'
+import { historyChange, receiveResponse } from '../../actions'
 import { createStore, StoreResult } from '../../store'
 import { CableContext, StreamActions } from '../../hooks/useStreamSource'
 import { NavigationOutlet } from '../../components/Navigation'
@@ -108,13 +108,11 @@ export function createApp({
   resolvedHistory.replace(...argsForHistory(path))
 
   const initialPageKey = urlToPageKey(path)
-  const { csrfToken } = initialPage
   store.dispatch(historyChange({ pageKey: initialPageKey }))
   store.dispatch(
     receiveResponse({ pageKey: initialPageKey, response: initialPage })
   )
   store.dispatch(saveAndProcessPage(initialPageKey, initialPage))
-  store.dispatch(setCSRFToken({ csrfToken }))
 
   const ujs = ujsHandlers({
     visit,

@@ -46,6 +46,15 @@ function bootApp() {
   return { store: storeResult.store, navigateTo }
 }
 
+describe('createApp (standalone navigator)', () => {
+  it('takes the CSRF token from the initial page', () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const { store } = bootApp()
+
+    expect(store.getState().superglue.csrfToken).toEqual('token')
+  })
+})
+
 describe('createApp navigateTo (standalone navigator)', () => {
   afterEach(() => {
     vi.restoreAllMocks()

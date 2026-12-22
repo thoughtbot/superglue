@@ -145,6 +145,16 @@ describe('createApp (turbo navigator)', () => {
     expect(Turbo.cache.exemptPageFromPreview).toHaveBeenCalled()
   })
 
+  it('takes the CSRF token from the envelope', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(
+      buildPageResponse('All posts', { csrfToken: 'envelope-token' })
+    )
+    bootApp(buildTurbo())
+
+    expect(app.store.getState().superglue.csrfToken).toEqual('envelope-token')
+  })
+
   it('waits for an envelope on a plain page', () => {
     document.body.innerHTML = '<p>plain</p>'
 

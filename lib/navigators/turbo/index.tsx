@@ -44,7 +44,6 @@ import {
   setActivePage,
   copyPage,
   removePage,
-  setCSRFToken,
   receiveResponse,
   historyChange,
   saveResponse,
@@ -199,9 +198,6 @@ export function createApp({
     } else {
       store.dispatch(receiveResponse({ pageKey, response: page }))
       store.dispatch(saveAndProcessPage(pageKey, page))
-      if ('csrfToken' in page && page.csrfToken) {
-        store.dispatch(setCSRFToken({ csrfToken: page.csrfToken }))
-      }
       activatePage(pageKey)
     }
   }

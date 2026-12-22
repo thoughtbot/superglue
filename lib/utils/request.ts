@@ -1,4 +1,4 @@
-import { formatForXHR } from './url'
+import { formatForXHR, withFormData } from './url'
 import {
   BasicRequestInit,
   ParsedResponse,
@@ -99,7 +99,7 @@ export function argsForFetch(
     nextHeaders['x-csrf-token'] = currentState.csrfToken
   }
 
-  const fetchPath = new URL(formatForXHR(pathQuery), extra.config.baseUrl)
+  let fetchPath = new URL(formatForXHR(pathQuery), extra.config.baseUrl)
 
   const credentials = 'same-origin'
 
@@ -124,15 +124,10 @@ export function argsForFetch(
 
   if (method == 'GET' || method == 'HEAD') {
     if (options.body instanceof FormData) {
-      const allData = new URLSearchParams(
-        options.body as unknown as Record<string, string>
+      fetchPath = new URL(
+        withFormData(fetchPath.toString(), options.body),
+        fetchPath
       )
-
-      // Form data should override anything in the URL params First we
-      // delete every key. Then append the new keys accounting for
-      // duplicate keys that represent structural arrays.
-      allData.forEach((value, key) => fetchPath.searchParams.delete(key))
-      allData.forEach((value, key) => fetchPath.searchParams.append(key, value))
     }
 
     delete options.body

@@ -34,7 +34,6 @@
 import React, { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, hydrateRoot, Root } from 'react-dom/client'
-import { Provider as ReduxProvider, useSelector } from 'react-redux'
 import { createStore } from '../../store'
 import { urlToPageKey, needsRefresh } from '../../utils'
 import { isValidContent } from '../../utils/request'
@@ -48,23 +47,19 @@ import {
   historyChange,
   saveResponse,
 } from '../../actions'
-import {
-  NavigationContext,
-  NavigationOutlet,
-} from '../../components/Navigation'
-import { CableContext, StreamActions } from '../../hooks/useStreamSource'
+import { NavigationOutlet } from '../../components/Navigation'
+import { StreamActions } from '../../hooks/useStreamSource'
 import {
   ErrorResult,
-  CopyTo,
   Page,
   PageResponse,
   RemoteProps,
-  RootState,
   VisitProps,
   VisitResult,
 } from '../../types'
 import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
 import { ujsHandlers } from '../ujs'
+import { NavigationContextProvider, SuperglueProviders } from '../providers'
 import {
   APP_ATTRIBUTE,
   REMOTE_ATTRIBUTE,
@@ -515,43 +510,21 @@ export function createApp({
 
   const streamActions = new StreamActions({ store })
 
-  function TurboNavigationProvider({ children }: { children?: ReactNode }) {
-    const pageKey = useSelector<RootState, string>(
-      (state) => state.superglue.currentPageKey
-    )
-    const search = useSelector<RootState, RootState['superglue']['search']>(
-      (state) => state.superglue.search
-    )
-
-    const copyTo: CopyTo = (toPath) => {
-      if (urlToPageKey(toPath) !== pageKey) {
-        store.dispatch(copyPage({ from: pageKey, to: toPath }))
-      }
-    }
-
-    return (
-      <NavigationContext.Provider
-        value={{
-          pageKey,
-          search,
-          navigateTo,
-          copyTo,
-          visit,
-          remote,
-        }}
-      >
-        {children}
-      </NavigationContext.Provider>
-    )
-  }
-
   function Provider({ children }: { children?: ReactNode }) {
     return (
-      <ReduxProvider store={store}>
-        <CableContext.Provider value={{ streamActions, cable: cable ?? null }}>
-          <TurboNavigationProvider>{children}</TurboNavigationProvider>
-        </CableContext.Provider>
-      </ReduxProvider>
+      <SuperglueProviders
+        store={store}
+        streamActions={streamActions}
+        cable={cable}
+      >
+        <NavigationContextProvider
+          navigateTo={navigateTo}
+          visit={visit}
+          remote={remote}
+        >
+          {children}
+        </NavigationContextProvider>
+      </SuperglueProviders>
     )
   }
 

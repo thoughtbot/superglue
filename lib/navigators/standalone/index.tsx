@@ -1,12 +1,12 @@
 import React, { RefObject } from 'react'
 import { History, createBrowserHistory, createMemoryHistory } from 'history'
-import { Provider as ReduxProvider } from 'react-redux'
 import { urlToPageKey } from '../../utils'
 import { saveAndProcessPage } from '../../action_creators'
 import { webVisit, webRemote } from '../../action_creators/web'
 import { historyChange, receiveResponse } from '../../actions'
 import { createStore, StoreResult } from '../../store'
-import { CableContext, StreamActions } from '../../hooks/useStreamSource'
+import { StreamActions } from '../../hooks/useStreamSource'
+import { SuperglueProviders } from '../providers'
 import { NavigationOutlet } from '../../components/Navigation'
 import { NavigationProvider } from './NavigationProvider'
 import { ujsHandlers } from '../ujs'
@@ -125,18 +125,20 @@ export function createApp({
 
   function Provider({ children }: ProviderProps) {
     return (
-      <ReduxProvider store={store}>
-        <CableContext.Provider value={{ streamActions, cable: cable ?? null }}>
-          <NavigationProvider
-            ref={navigatorRef}
-            visit={visit}
-            remote={remote}
-            history={resolvedHistory}
-          >
-            {children}
-          </NavigationProvider>
-        </CableContext.Provider>
-      </ReduxProvider>
+      <SuperglueProviders
+        store={store}
+        streamActions={streamActions}
+        cable={cable}
+      >
+        <NavigationProvider
+          ref={navigatorRef}
+          visit={visit}
+          remote={remote}
+          history={resolvedHistory}
+        >
+          {children}
+        </NavigationProvider>
+      </SuperglueProviders>
     )
   }
 

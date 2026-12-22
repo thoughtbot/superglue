@@ -6,10 +6,10 @@ import React, {
   ForwardedRef,
 } from 'react'
 import { urlToPageKey } from '../../utils'
-import { removePage, setActivePage, copyPage } from '../../actions'
-import { NavigationContext } from '../../components/Navigation'
+import { removePage, setActivePage } from '../../actions'
 import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
-import { RootState, NavigateTo, CopyTo, SuperglueState } from '../../types'
+import { NavigationContextProvider } from '../providers'
+import { RootState, NavigateTo } from '../../types'
 import { HistoryState, NavigationProviderProps } from './types'
 import { Update } from 'history'
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -25,9 +25,6 @@ const NavigationProvider = forwardRef(function NavigationProvider(
   ref: ForwardedRef<{ navigateTo: NavigateTo | null }>
 ) {
   const dispatch = useDispatch()
-  const superglue = useSelector<RootState, SuperglueState>(
-    (state) => state.superglue
-  )
   const currentPageKey = useSelector<RootState, string>(
     (state) => state.superglue.currentPageKey
   )
@@ -130,16 +127,6 @@ const NavigationProvider = forwardRef(function NavigationProvider(
     }
   }
 
-  const copyTo: CopyTo = (path) => {
-    const nextPageKey = urlToPageKey(path)
-
-    if (nextPageKey === currentPageKey) {
-      return
-    }
-
-    store.dispatch(copyPage({ from: currentPageKey, to: path }))
-  }
-
   const showStoredPage: ShowStoredPage = ({ path, pageKey, action }) => {
     const location = history.location
     const state = location.state as HistoryState
@@ -185,21 +172,14 @@ const NavigationProvider = forwardRef(function NavigationProvider(
 
   const navigateTo = buildNavigateTo(store, { showStoredPage })
 
-  const { search } = superglue
-
   return (
-    <NavigationContext.Provider
-      value={{
-        pageKey: currentPageKey,
-        search,
-        navigateTo,
-        copyTo,
-        visit,
-        remote,
-      }}
+    <NavigationContextProvider
+      navigateTo={navigateTo}
+      visit={visit}
+      remote={remote}
     >
       {children}
-    </NavigationContext.Provider>
+    </NavigationContextProvider>
   )
 })
 

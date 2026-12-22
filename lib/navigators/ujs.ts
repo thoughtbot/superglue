@@ -54,7 +54,7 @@ export class HandlerBuilder {
     )
   }
 
-  isUJS(node: HTMLFormElement | HTMLAnchorElement): boolean {
+  isUJS(node: HTMLElement): boolean {
     const hasVisit = node.hasAttribute(VISIT_ATTRIBUTE)
     const hasRemote = node.hasAttribute(REMOTE_ATTRIBUTE)
 
@@ -68,22 +68,34 @@ export class HandlerBuilder {
       return
     }
 
-    if (!this.isUJS(form)) {
+    // The button that submitted the form can carry its own attributes.
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as
+      | HTMLButtonElement
+      | HTMLInputElement
+      | null
+    const elements = submitter ? [form, submitter] : [form]
+
+    if (!elements.some(this.isUJS)) {
       return
     }
 
     event.preventDefault()
 
-    const url = form.getAttribute('action')
+    const url =
+      submitter?.getAttribute('formaction') || form.getAttribute('action')
     if (!url) {
       return
     }
 
-    const method = (form.getAttribute('method') || 'GET').toUpperCase()
+    const method = (
+      submitter?.getAttribute('formmethod') ||
+      form.getAttribute('method') ||
+      'GET'
+    ).toUpperCase()
 
-    this.visitOrRemote(form, url, {
+    this.visitOrRemote(elements, url, {
       method,
-      body: new FormData(form),
+      body: new FormData(form, submitter),
     })
   }
 
@@ -104,17 +116,27 @@ export class HandlerBuilder {
       return
     }
 
-    this.visitOrRemote(link, url, { method: 'GET' })
+    this.visitOrRemote([link], url, { method: 'GET' })
   }
 
+  /**
+   * `elements` is the link, or the form and the button that submitted it;
+   * a later one's attributes win.
+   */
   visitOrRemote(
-    linkOrForm: HTMLAnchorElement | HTMLFormElement,
+    elements: HTMLElement[],
     url: string,
     opts: RemoteProps | VisitProps
   ): void {
-    const dataset = { ...linkOrForm.dataset }
+    const dataset = Object.assign(
+      {},
+      ...elements.map((element) => element.dataset)
+    )
+    const wantsVisit = elements.some((element) =>
+      element.hasAttribute(VISIT_ATTRIBUTE)
+    )
 
-    if (linkOrForm.hasAttribute(VISIT_ATTRIBUTE)) {
+    if (wantsVisit) {
       this.visit(url, { ...opts, dataset })
     } else {
       const { currentPageKey } = this.store.getState().superglue

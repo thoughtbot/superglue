@@ -315,6 +315,7 @@ describe('ujs', () => {
     function createFakeFormEvent() {
       return {
         preventDefault: () => {},
+        nativeEvent: { submitter: null },
         target: createFakeFormTarget({
           action: '/foo',
           method: 'POST',
@@ -326,6 +327,7 @@ describe('ujs', () => {
     function createFakeRemoteFormEvent() {
       return {
         preventDefault: () => {},
+        nativeEvent: { submitter: null },
         target: createFakeFormTarget({
           action: '/foo',
           method: 'POST',
@@ -349,7 +351,7 @@ describe('ujs', () => {
       const fakeFormEvent = createFakeFormEvent()
       onSubmit(fakeFormEvent)
 
-      expect(global.FormData).toHaveBeenCalledWith(fakeFormEvent.target)
+      expect(global.FormData).toHaveBeenCalledWith(fakeFormEvent.target, null)
       expect(visit).toHaveBeenCalledWith('/foo', {
         method: 'POST',
         body: { some: 'Body' },
@@ -380,7 +382,7 @@ describe('ujs', () => {
       const fakeFormEvent = createFakeRemoteFormEvent()
       onSubmit(fakeFormEvent)
 
-      expect(global.FormData).toHaveBeenCalledWith(fakeFormEvent.target)
+      expect(global.FormData).toHaveBeenCalledWith(fakeFormEvent.target, null)
       expect(remote).toHaveBeenCalledWith('/foo', {
         method: 'POST',
         pageKey: '/current',
@@ -442,6 +444,29 @@ describe('ujs forms', () => {
       dataset: { sgVisit: '' },
     })
     expect(visit.mock.calls[0][1].body.get('q')).toEqual('glue')
+  })
+
+  it('uses the attributes of the button that submitted the form', () => {
+    document.body.innerHTML = `
+      <form action="/posts/1" method="post">
+        <input name="title" value="Hi">
+        <button name="commit" value="Archive" formaction="/posts/1/archive"
+          formmethod="patch" data-sg-remote data-sg-replace>Archive</button>
+      </form>
+    `
+    const remote = vi.fn()
+    const { onSubmit } = buildHandlers({ remote })
+    const form = document.querySelector('form')
+    const submitter = document.querySelector('button')
+
+    onSubmit(buildEvent(form, { nativeEvent: { submitter } }))
+
+    const [url, options] = remote.mock.calls[0]
+    expect(url).toEqual('/posts/1/archive')
+    expect(options.method).toEqual('PATCH')
+    expect(options.dataset).toEqual({ sgRemote: '', sgReplace: '' })
+    expect(options.body.get('title')).toEqual('Hi')
+    expect(options.body.get('commit')).toEqual('Archive')
   })
 })
 

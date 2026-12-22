@@ -54,8 +54,6 @@ import {
 } from '../../components/Navigation'
 import { CableContext, StreamActions } from '../../hooks/useStreamSource'
 import {
-  ApplicationVisit,
-  ApplicationRemote,
   ErrorResult,
   CopyTo,
   Page,
@@ -65,7 +63,6 @@ import {
   VisitProps,
   VisitResult,
 } from '../../types'
-import { BuildVisitAndRemote } from '../standalone/types'
 import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
 import { ujsHandlers } from '../ujs'
 import {
@@ -491,36 +488,11 @@ export function createApp({
   // Navigation without a request.
   const navigateTo = buildNavigateTo(store, { showStoredPage })
 
-  /**
-   * Without `buildVisitAndRemote`: a successful visit navigates (replacing
-   * history with `data-sg-replace`), and a failed one is left as it is.
-   */
-  const defaultBuildVisitAndRemote: BuildVisitAndRemote = (context) => {
-    const defaultVisit: ApplicationVisit = (visitPath, options = {}) => {
-      const { dataset, ...visitOptions } = options
-
-      return context.visit(visitPath, visitOptions).then((result) => {
-        if (!result.hasError) {
-          const wantsReplace = dataset?.sgReplace !== undefined
-          const action = wantsReplace ? 'replace' : result.navigationAction
-          context.navigateTo(result.pageKey, { action })
-        }
-        return result
-      })
-    }
-
-    const defaultRemote: ApplicationRemote = (remotePath, options = {}) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { dataset, ...remoteOptions } = options
-      return context.remote(remotePath, remoteOptions)
-    }
-
-    return { visit: defaultVisit, remote: defaultRemote }
-  }
-
-  const { visit, remote } = (buildVisitAndRemote || defaultBuildVisitAndRemote)(
-    { navigateTo, visit: superglueVisit, remote: boundRemote }
-  )
+  const { visit, remote } = buildVisitAndRemote({
+    navigateTo,
+    visit: superglueVisit,
+    remote: boundRemote,
+  })
 
   /**
    * The `data-sg-remote` and `data-sg-visit` handlers, as in the standalone

@@ -77,11 +77,11 @@ export interface CreateAppArgs {
   rootElementId?: string
   /**
    * Wraps `visit` and `remote`, as in the standalone navigator, e.g. for
-   * error handling or a progress indicator. Its `visit` fetches the page as
-   * JSON; `navigateTo` then hands it to Turbo. Without it, a successful
-   * visit navigates and a failed one is left as it is.
+   * error handling or a progress indicator, and navigates after a visit.
+   * Its `visit` fetches the page as JSON; `navigateTo` then hands it to
+   * Turbo. Usually generated as `application_visit`.
    */
-  buildVisitAndRemote?: BuildVisitAndRemote
+  buildVisitAndRemote: BuildVisitAndRemote
   /** An optional ActionCable-compatible Consumer used by `useStreamSource`. */
   cable?: Consumer
   /** Enable Redux DevTools integration. Defaults to `false`. */

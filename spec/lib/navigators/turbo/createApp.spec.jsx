@@ -113,11 +113,31 @@ function startTurboVisit(path, action = 'advance') {
   )
 }
 
+// Like the generated application_visit: a successful visit navigates,
+// replacing history with data-sg-replace.
+function buildVisitAndRemote({ navigateTo, visit, remote }) {
+  const appVisit = (path, { dataset, ...options } = {}) =>
+    visit(path, options).then((result) => {
+      if (!result.hasError) {
+        const wantsReplace = dataset?.sgReplace !== undefined
+        const action = wantsReplace ? 'replace' : result.navigationAction
+        navigateTo(result.pageKey, { action })
+      }
+      return result
+    })
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const appRemote = (path, { dataset, ...options } = {}) =>
+    remote(path, options)
+
+  return { visit: appVisit, remote: appRemote }
+}
+
 function bootApp(Turbo) {
   app = createApp({
     Turbo,
     baseUrl: window.location.origin,
     mapping: { 'posts/index': PostsIndex },
+    buildVisitAndRemote,
   })
   return app
 }

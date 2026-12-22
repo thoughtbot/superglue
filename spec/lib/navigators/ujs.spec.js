@@ -1,6 +1,41 @@
-import { describe, it, expect, vi } from 'vitest'
-import { HandlerBuilder } from '../../../lib/navigators/ujs'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { HandlerBuilder, ujsHandlers } from '../../../lib/navigators/ujs'
 import { JSDOM } from 'jsdom'
+
+// The specs below swap these for another JSDOM's or a mock.
+const realElement = global.Element
+const realHTMLFormElement = global.HTMLFormElement
+const realFormData = global.FormData
+
+afterEach(() => {
+  global.Element = realElement
+  global.HTMLFormElement = realHTMLFormElement
+  global.FormData = realFormData
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+// A React event for a handler: its target, and whether its default is
+// prevented.
+function buildEvent(target, init = {}) {
+  return {
+    target,
+    button: 0,
+    defaultPrevented: false,
+    nativeEvent: { submitter: null },
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+    ...init,
+  }
+}
+
+function buildHandlers({ visit = vi.fn(), remote = vi.fn() } = {}) {
+  const store = {
+    getState: () => ({ superglue: { currentPageKey: '/current' } }),
+  }
+  return ujsHandlers({ visit, remote, store })
+}
 
 describe('ujs', () => {
   function createFakeLinkTarget(attrs = {}) {
@@ -385,5 +420,27 @@ describe('ujs', () => {
         body: { some: 'Body' },
       })
     })
+  })
+})
+
+describe('ujs forms', () => {
+  it('submits a form without a method as a GET, like the browser', () => {
+    document.body.innerHTML = `
+      <form action="/search" data-sg-visit>
+        <input name="q" value="glue">
+      </form>
+    `
+    const visit = vi.fn()
+    const { onSubmit } = buildHandlers({ visit })
+    const form = document.querySelector('form')
+
+    onSubmit(buildEvent(form))
+
+    expect(visit).toHaveBeenCalledWith('/search', {
+      method: 'GET',
+      body: expect.any(FormData),
+      dataset: { sgVisit: '' },
+    })
+    expect(visit.mock.calls[0][1].body.get('q')).toEqual('glue')
   })
 })

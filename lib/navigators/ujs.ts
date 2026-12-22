@@ -79,7 +79,7 @@ export class HandlerBuilder {
       return
     }
 
-    const method = (form.getAttribute('method') || 'POST').toUpperCase()
+    const method = (form.getAttribute('method') || 'GET').toUpperCase()
 
     this.visitOrRemote(form, url, {
       method,

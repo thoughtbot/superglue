@@ -14,18 +14,22 @@ export class HandlerBuilder {
   public visit: ApplicationVisit
   public remote: ApplicationRemote
   private store: SuperglueStore
+  private baseUrl: string
 
   constructor({
     visit,
     remote,
     store,
+    baseUrl,
   }: {
     visit: ApplicationVisit
     remote: ApplicationRemote
     store: SuperglueStore
+    baseUrl: string
   }) {
     this.isUJS = this.isUJS.bind(this)
     this.store = store
+    this.baseUrl = baseUrl
 
     this.handleSubmit = this.handleSubmit.bind(this)
     this.handleClick = this.handleClick.bind(this)
@@ -54,6 +58,13 @@ export class HandlerBuilder {
     )
   }
 
+  /** Superglue only requests its own origin; other URLs are the browser's. */
+  isSameOrigin(url: string): boolean {
+    const { origin } = new URL(this.baseUrl)
+
+    return new URL(url, this.baseUrl).origin === origin
+  }
+
   isUJS(node: HTMLElement): boolean {
     const hasVisit = node.hasAttribute(VISIT_ATTRIBUTE)
     const hasRemote = node.hasAttribute(REMOTE_ATTRIBUTE)
@@ -64,7 +75,7 @@ export class HandlerBuilder {
   handleSubmit(event: React.FormEvent<HTMLDivElement>): void {
     const form = event.target
 
-    if (!(form instanceof HTMLFormElement)) {
+    if (!(form instanceof HTMLFormElement) || event.defaultPrevented) {
       return
     }
 
@@ -75,14 +86,18 @@ export class HandlerBuilder {
       | null
     const elements = submitter ? [form, submitter] : [form]
 
-    if (!elements.some(this.isUJS)) {
+    const url =
+      submitter?.getAttribute('formaction') || form.getAttribute('action')
+
+    const isMarked = elements.some(this.isUJS)
+    const staysOnOrigin = !url || this.isSameOrigin(url)
+
+    if (!isMarked || !staysOnOrigin) {
       return
     }
 
     event.preventDefault()
 
-    const url =
-      submitter?.getAttribute('formaction') || form.getAttribute('action')
     if (!url) {
       return
     }
@@ -116,16 +131,23 @@ export class HandlerBuilder {
     }
 
     const link = this.retrieveLink(event.target)
-    const isNonStandard = this.isNonStandardClick(event)
-    if (!link || isNonStandard || !this.isUJS(link)) {
+    const url = link?.getAttribute('href')
+    const isNonStandard =
+      event.defaultPrevented || this.isNonStandardClick(event)
+    // The browser downloads these, or opens them elsewhere.
+    const isFollowable =
+      !!link &&
+      !!url &&
+      this.isUJS(link) &&
+      !link.hasAttribute('download') &&
+      !link.hasAttribute('target') &&
+      this.isSameOrigin(url)
+
+    if (isNonStandard || !link || !url || !isFollowable) {
       return
     }
 
     event.preventDefault()
-    const url = link.getAttribute('href')
-    if (!url) {
-      return
-    }
 
     this.visitOrRemote([link], url, { method: 'GET' })
   }
@@ -167,11 +189,12 @@ export class HandlerBuilder {
   }
 }
 
-export const ujsHandlers: UJSHandlers = ({ visit, remote, store }) => {
+export const ujsHandlers: UJSHandlers = ({ visit, remote, store, baseUrl }) => {
   const builder = new HandlerBuilder({
     visit,
     remote,
     store,
+    baseUrl,
   })
 
   return builder.handlers()

@@ -38,7 +38,12 @@ function buildHandlers({
   const store = {
     getState: () => ({ superglue: { currentPageKey: '/current' } }),
   }
-  return ujsHandlers({ visit, remote, store })
+  return ujsHandlers({
+    visit,
+    remote,
+    store,
+    baseUrl: window.location.origin,
+  })
 }
 
 describe('ujs', () => {
@@ -88,6 +93,7 @@ describe('ujs', () => {
       const store = {}
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         visit,
       })
@@ -107,6 +113,7 @@ describe('ujs', () => {
       const store = {}
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         visit,
       })
@@ -134,6 +141,7 @@ describe('ujs', () => {
       }
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         remote,
       })
@@ -154,6 +162,7 @@ describe('ujs', () => {
         getState: () => ({ superglue: { currentPageKey: '/current' } }),
       }
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         remote,
       })
@@ -171,6 +180,7 @@ describe('ujs', () => {
     it('calls visit for a visit attribute without a value', () => {
       const visit = vi.fn()
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store: {},
         visit,
       })
@@ -197,6 +207,7 @@ describe('ujs', () => {
       }
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         remote,
       })
@@ -216,6 +227,7 @@ describe('ujs', () => {
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         visit,
       })
@@ -240,6 +252,7 @@ describe('ujs', () => {
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         visit,
         store,
       })
@@ -345,6 +358,7 @@ describe('ujs', () => {
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         visit,
         store,
       })
@@ -376,6 +390,7 @@ describe('ujs', () => {
       const remote = vi.fn()
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         remote,
       })
@@ -400,6 +415,7 @@ describe('ujs', () => {
       const visit = vi.fn()
 
       const builder = new HandlerBuilder({
+        baseUrl: 'http://localhost',
         store,
         visit,
       })
@@ -495,9 +511,56 @@ describe('ujs forms', () => {
     expect(disabledDuring).toBe(true)
     expect(submitter.disabled).toBe(false)
   })
+
+  it('leaves a form that posts to another origin to the browser', () => {
+    document.body.innerHTML = `
+      <form action="https://example.com/posts" method="post" data-sg-remote></form>
+    `
+    const remote = vi.fn()
+    const { onSubmit } = buildHandlers({ remote })
+    const event = buildEvent(document.querySelector('form'))
+
+    onSubmit(event)
+
+    expect(remote).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+  })
 })
 
 describe('ujs links', () => {
+  it('leaves links the browser downloads, opens elsewhere or leaves the origin with', () => {
+    document.body.innerHTML = `
+      <a href="/report.pdf" data-sg-visit download>download</a>
+      <a href="/posts" data-sg-visit target="_blank">new tab</a>
+      <a href="https://example.com/posts" data-sg-visit>elsewhere</a>
+    `
+    const visit = vi.fn()
+    const { onClick } = buildHandlers({ visit })
+
+    const events = [...document.querySelectorAll('a')].map((link) => {
+      const event = buildEvent(link)
+      onClick(event)
+      return event
+    })
+
+    expect(visit).not.toHaveBeenCalled()
+    expect(events.map((event) => event.defaultPrevented)).toEqual([
+      false,
+      false,
+      false,
+    ])
+  })
+
+  it('leaves a click another handler prevented', () => {
+    document.body.innerHTML = `<a href="/posts" data-sg-visit>posts</a>`
+    const visit = vi.fn()
+    const { onClick } = buildHandlers({ visit })
+
+    onClick(buildEvent(document.querySelector('a'), { defaultPrevented: true }))
+
+    expect(visit).not.toHaveBeenCalled()
+  })
+
   it('visits a link marked with both data-sg-visit and data-sg-remote', () => {
     document.body.innerHTML = `<a href="/posts" data-sg-visit data-sg-remote>posts</a>`
     const visit = vi.fn()

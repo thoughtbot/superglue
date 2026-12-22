@@ -53,10 +53,12 @@ export type UJSHandlers = ({
   visit,
   remote,
   store,
+  baseUrl,
 }: {
   visit: ApplicationVisit
   remote: ApplicationRemote
   store: SuperglueStore
+  baseUrl: string
 }) => Handlers
 
 /**

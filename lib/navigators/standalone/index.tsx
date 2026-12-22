@@ -120,6 +120,7 @@ export function createApp({
     visit,
     remote,
     store,
+    baseUrl,
   })
 
   const streamActions = new StreamActions({ store })

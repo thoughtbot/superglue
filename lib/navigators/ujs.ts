@@ -4,8 +4,8 @@ import {
   ApplicationRemote,
   RemoteProps,
   VisitProps,
-} from '../../types'
-import { Handlers, UJSHandlers } from './types'
+} from '../types'
+import { Handlers, UJSHandlers } from './standalone/types'
 
 const VISIT_ATTRIBUTE = 'data-sg-visit'
 const REMOTE_ATTRIBUTE = 'data-sg-remote'

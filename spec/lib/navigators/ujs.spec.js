@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { HandlerBuilder } from '../../../../lib/navigators/standalone/ujs'
+import { HandlerBuilder } from '../../../lib/navigators/ujs'
 import { JSDOM } from 'jsdom'
 
 describe('ujs', () => {

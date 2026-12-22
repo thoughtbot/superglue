@@ -30,7 +30,11 @@ function buildEvent(target, init = {}) {
   }
 }
 
-function buildHandlers({ visit = vi.fn(), remote = vi.fn() } = {}) {
+// visit and remote resolve, like an ApplicationVisit and ApplicationRemote.
+function buildHandlers({
+  visit = vi.fn(() => Promise.resolve({ hasError: false })),
+  remote = vi.fn(() => Promise.resolve({ hasError: false })),
+} = {}) {
   const store = {
     getState: () => ({ superglue: { currentPageKey: '/current' } }),
   }
@@ -454,7 +458,7 @@ describe('ujs forms', () => {
           formmethod="patch" data-sg-remote data-sg-replace>Archive</button>
       </form>
     `
-    const remote = vi.fn()
+    const remote = vi.fn(() => Promise.resolve({ hasError: false }))
     const { onSubmit } = buildHandlers({ remote })
     const form = document.querySelector('form')
     const submitter = document.querySelector('button')
@@ -467,6 +471,29 @@ describe('ujs forms', () => {
     expect(options.dataset).toEqual({ sgRemote: '', sgReplace: '' })
     expect(options.body.get('title')).toEqual('Hi')
     expect(options.body.get('commit')).toEqual('Archive')
+  })
+
+  it('disables the submit button while the request runs', async () => {
+    document.body.innerHTML = `
+      <form action="/posts/1/like" method="post" data-sg-remote>
+        <button>like</button>
+      </form>
+    `
+    let finishRemote
+    const remote = vi.fn(
+      () => new Promise((resolve) => (finishRemote = resolve))
+    )
+    const { onSubmit } = buildHandlers({ remote })
+    const form = document.querySelector('form')
+    const submitter = document.querySelector('button')
+
+    onSubmit(buildEvent(form, { nativeEvent: { submitter } }))
+    const disabledDuring = submitter.disabled
+    finishRemote({ hasError: false })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(disabledDuring).toBe(true)
+    expect(submitter.disabled).toBe(false)
   })
 })
 

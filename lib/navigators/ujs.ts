@@ -93,10 +93,21 @@ export class HandlerBuilder {
       'GET'
     ).toUpperCase()
 
-    this.visitOrRemote(elements, url, {
+    const request = this.visitOrRemote(elements, url, {
       method,
       body: new FormData(form, submitter),
     })
+
+    // Like the browser's own submissions with Turbo: no double submits
+    // while the request runs.
+    const shouldDisable = !!submitter && !submitter.disabled
+
+    if (submitter && shouldDisable) {
+      submitter.disabled = true
+      void request.finally(() => {
+        submitter.disabled = false
+      })
+    }
   }
 
   handleClick(event: React.MouseEvent<HTMLDivElement, MouseEvent>): void {
@@ -127,7 +138,7 @@ export class HandlerBuilder {
     elements: HTMLElement[],
     url: string,
     opts: RemoteProps | VisitProps
-  ): void {
+  ): Promise<unknown> {
     const dataset = Object.assign(
       {},
       ...elements.map((element) => element.dataset)
@@ -137,10 +148,10 @@ export class HandlerBuilder {
     )
 
     if (wantsVisit) {
-      this.visit(url, { ...opts, dataset })
+      return this.visit(url, { ...opts, dataset })
     } else {
       const { currentPageKey } = this.store.getState().superglue
-      this.remote(url, {
+      return this.remote(url, {
         ...opts,
         pageKey: currentPageKey,
         dataset,

@@ -340,6 +340,26 @@ describe('createApp (turbo navigator)', () => {
     )
   })
 
+  it('handles data-sg-remote inside data-turbo="false"', () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    fetchMock.mock('begin:http://localhost:3000/posts/1/like', {
+      body: JSON.stringify(buildPageResponse('Liked')),
+      headers: { 'content-type': 'application/json' },
+    })
+    const link = screen.getByText('like')
+    link.parentElement.setAttribute('data-turbo', 'false')
+    const event = clickEvent()
+
+    link.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(fetchMock.called('begin:http://localhost:3000/posts/1/like')).toBe(
+      true
+    )
+  })
+
   it('leaves a modified click on a data-sg-remote link to the browser', () => {
     window.history.replaceState({}, '', '/posts')
     document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))

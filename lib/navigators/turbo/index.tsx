@@ -409,7 +409,6 @@ export function createApp({
         link.hasAttribute(VISIT_ATTRIBUTE)) &&
       !link.hasAttribute('download') &&
       !link.hasAttribute('target') &&
-      link.closest('[data-turbo="false"]') === null &&
       link.origin === new URL(baseUrl).origin
 
     return !event.defaultPrevented && isPlainClick && isFollowable
@@ -585,7 +584,6 @@ export function createApp({
       .submitter as HTMLButtonElement | null
     const isOwnForm =
       !event.defaultPrevented &&
-      form.closest('[data-turbo="false"]') === null &&
       new URL(form.action, baseUrl).origin === new URL(baseUrl).origin
     const method = (
       submitter?.getAttribute('formmethod') ||

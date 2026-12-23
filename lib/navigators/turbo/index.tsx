@@ -93,7 +93,7 @@ type RenderElement = (
 type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
 
 /** What the next body is, as far as Superglue is concerned. */
-type BodyKind = 'envelope' | 'snapshot' | 'evictedSnapshot' | 'foreign'
+type BodyKind = 'envelope' | 'snapshot' | 'evictedSnapshot' | 'turboPage'
 
 const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -302,7 +302,7 @@ export function createApp({
     } else if (isSnapshot) {
       return 'evictedSnapshot'
     } else {
-      return 'foreign'
+      return 'turboPage'
     }
   }
 

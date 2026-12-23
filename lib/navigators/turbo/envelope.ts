@@ -4,7 +4,7 @@
  */
 export const ENVELOPE_SCRIPT_ID = 'superglue-page'
 /** Set on a <body> React is mounted into; Turbo's snapshots carry it. */
-export const APP_ATTRIBUTE = 'data-superglue-app'
+export const APP_ATTRIBUTE = 'data-sg-app'
 /** On a synthetic envelope: the page is in the store under this key. */
 export const SAVED_PAGE_ATTRIBUTE = 'data-saved-page-key'
 /** Makes a link, a form or a form's submit button a `remote`. */

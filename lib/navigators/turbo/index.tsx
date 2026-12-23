@@ -343,15 +343,15 @@ export function createApp({
     const { newBody } = detail
     const defaultRender = detail.render
     const kind = classifyBody(newBody)
-    const isMounted = reactRoot !== null
-    const isSuperglue = kind === 'envelope' || kind === 'snapshot'
+    const isCurrentlyMounted = reactRoot !== null
+    const nextIsSuperglue = kind === 'envelope' || kind === 'snapshot'
 
-    if (isSuperglue && isMounted) {
+    if (nextIsSuperglue && isCurrentlyMounted) {
       detail.render = () => renderInPlace(kind, newBody)
-    } else if (isSuperglue) {
+    } else if (nextIsSuperglue) {
       detail.render = (currentBody, nextBody) =>
         swapAndMount(kind, defaultRender, currentBody, nextBody)
-    } else if (isMounted) {
+    } else if (isCurrentlyMounted) {
       detail.render = async (currentBody, nextBody) => {
         await defaultRender(currentBody, nextBody)
         unmountAfterSnapshot()

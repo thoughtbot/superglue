@@ -1,8 +1,8 @@
 /**
  * A Superglue page response is an HTML "envelope": the layout with the page
- * JSON in `<script type="application/json" id="superglue-page">`.
+ * JSON in `<script type="application/json" id="__SUPERGLUE_PAGE__">`.
  */
-export const ENVELOPE_SCRIPT_ID = 'superglue-page'
+export const ENVELOPE_SCRIPT_ID = '__SUPERGLUE_PAGE__'
 /** Set on a <body> React is mounted into; Turbo's snapshots carry it. */
 export const APP_ATTRIBUTE = 'data-sg-app'
 /** On a synthetic envelope: the page is in the store under this key. */

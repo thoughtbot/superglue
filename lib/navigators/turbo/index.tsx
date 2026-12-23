@@ -7,7 +7,7 @@
  * props_at digs), then hands it to Turbo with `navigateTo`. The two cancel
  * each other, as Turbo runs one visit at a time.
  * A Superglue page response is an HTML "envelope": the layout with the page
- * JSON in `<script type="application/json" id="superglue-page">`. Any other
+ * JSON in `<script type="application/json" id="__SUPERGLUE_PAGE__">`. Any other
  * HTML page (ERB) is left to Turbo.
  *
  * `turbo:before-render` decides per visit, from the next body and whether

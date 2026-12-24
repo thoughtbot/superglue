@@ -65,6 +65,7 @@ import {
   REMOTE_ATTRIBUTE,
   VISIT_ATTRIBUTE,
   SAVED_PAGE_ATTRIBUTE,
+  PAGE_KEY_ATTRIBUTE,
   buildSyntheticEnvelope,
   envelopeScriptIn,
 } from './envelope'
@@ -170,13 +171,9 @@ export function createApp({
     }
   }
 
-  /**
-   * Saves a page response from the server and makes it current. Turbo has
-   * changed history already, so the URL is the page key.
-   */
-  const saveServerPage = (page: PageResponse) => {
+  /** Saves a page response from the server and makes it current. */
+  const saveServerPage = (page: PageResponse, pageKey: string) => {
     fetchingPageKey = null
-    const pageKey = locationPageKey()
     const { assets } = store.getState().superglue
     const hasReceivedPage = assets.length > 0
     const isGraft = page.action === 'graft'
@@ -211,7 +208,15 @@ export function createApp({
       refreshAfterLoad()
       return false
     } else {
-      saveServerPage(JSON.parse(script.textContent || '{}') as PageResponse)
+      // A GET's envelope names its page; any other page is the one Turbo
+      // shows, as a non-GET renders in place or redirects.
+      const namedPageKey = script.getAttribute(PAGE_KEY_ATTRIBUTE)
+      const pageKey = namedPageKey
+        ? urlToPageKey(namedPageKey)
+        : locationPageKey()
+      const page = JSON.parse(script.textContent || '{}') as PageResponse
+
+      saveServerPage(page, pageKey)
       return true
     }
   }

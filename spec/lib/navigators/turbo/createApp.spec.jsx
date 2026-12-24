@@ -52,8 +52,10 @@ function buildPageResponse(heading, overrides = {}) {
   })
 }
 
-function envelopeHTML(page) {
-  return `<div id="app"></div><script type="application/json" id="${ENVELOPE_SCRIPT_ID}">${JSON.stringify(
+// pageKey: the page a GET's envelope names, as superglue_page_script does.
+function envelopeHTML(page, { pageKey } = {}) {
+  const pageKeyAttribute = pageKey ? ` data-sg-page-key="${pageKey}"` : ''
+  return `<div id="app"></div><script type="application/json" id="${ENVELOPE_SCRIPT_ID}"${pageKeyAttribute}>${JSON.stringify(
     page
   )}</script>`
 }
@@ -199,6 +201,43 @@ describe('createApp (turbo navigator)', () => {
     expect(defaultRender).not.toHaveBeenCalled()
     expect(screen.getByText('Next page')).toBeTruthy()
     expect(app.store.getState().superglue.currentPageKey).toEqual('/posts/2')
+  })
+
+  it('saves a redirected GET under the page its envelope names', async () => {
+    window.history.replaceState({}, '', '/posts')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'))
+    bootApp(buildTurbo())
+    const newBody = document.createElement('body')
+    newBody.innerHTML = envelopeHTML(buildPageResponse('About us'), {
+      pageKey: '/about',
+    })
+    const event = turboRenderEvent(newBody, vi.fn())
+
+    // Turbo renders under the URL it requested, then moves to the final one.
+    document.dispatchEvent(event)
+    window.history.replaceState({}, '', '/redirector')
+    await event.detail.render(document.body, newBody)
+    const keyWhileRendered = app.store.getState().superglue.currentPageKey
+    window.history.replaceState({}, '', '/about')
+    document.dispatchEvent(new Event('turbo:load'))
+
+    expect(keyWhileRendered).toEqual('/about')
+    expect(app.store.getState().superglue.currentPageKey).toEqual('/about')
+    expect(app.store.getState().pages['/about']).toBeDefined()
+    expect(app.store.getState().pages['/redirector']).toBeUndefined()
+    expect(screen.getByText('About us')).toBeTruthy()
+  })
+
+  it('keeps the props_at and format out of the page an envelope names', async () => {
+    window.history.replaceState({}, '', '/posts?page=2&props_at=data.x')
+    document.body.innerHTML = envelopeHTML(buildPageResponse('All posts'), {
+      pageKey: '/posts?page=2&props_at=data.x&format=json',
+    })
+    bootApp(buildTurbo())
+
+    expect(app.store.getState().superglue.currentPageKey).toEqual(
+      '/posts?page=2'
+    )
   })
 
   it('lets Turbo swap in a plain page and unmounts React', async () => {

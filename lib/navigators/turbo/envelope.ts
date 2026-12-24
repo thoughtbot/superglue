@@ -5,6 +5,11 @@
 export const ENVELOPE_SCRIPT_ID = '__SUPERGLUE_PAGE__'
 /** Set on a <body> React is mounted into; Turbo's snapshots carry it. */
 export const APP_ATTRIBUTE = 'data-sg-app'
+/**
+ * On a server envelope for a GET: the page's URL. After a redirect Turbo
+ * renders under the URL it requested, so the location isn't the page yet.
+ */
+export const PAGE_KEY_ATTRIBUTE = 'data-sg-page-key'
 /** On a synthetic envelope: the page is in the store under this key. */
 export const SAVED_PAGE_ATTRIBUTE = 'data-saved-page-key'
 /** Makes a link, a form or a form's submit button a `remote`. */

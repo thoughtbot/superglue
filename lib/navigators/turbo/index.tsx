@@ -59,13 +59,10 @@ import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
 import { ujsHandlers } from '../ujs'
 import { NavigationContextProvider, SuperglueProviders } from '../providers'
 import {
-  APP_ATTRIBUTE,
   REMOTE_ATTRIBUTE,
   VISIT_ATTRIBUTE,
-  SAVED_PAGE_ATTRIBUTE,
-  PAGE_KEY_ATTRIBUTE,
+  PageBody,
   buildSyntheticEnvelope,
-  envelopeScriptIn,
 } from './envelope'
 import {
   CreateAppArgs,
@@ -191,8 +188,8 @@ export function createApp({
    * in the store that built it; a web view without that page (Hotwire
    * Native's modal web view) fetches it once Turbo has loaded.
    */
-  const saveEnvelope = (script: HTMLScriptElement): boolean => {
-    const savedPageKey = script.getAttribute(SAVED_PAGE_ATTRIBUTE)
+  const saveEnvelope = (body: PageBody): boolean => {
+    const savedPageKey = body.savedPageKey()
 
     if (savedPageKey && hasPage(savedPageKey)) {
       activatePage(savedPageKey)
@@ -203,13 +200,12 @@ export function createApp({
     } else {
       // A GET's envelope names its page; any other page is the one Turbo
       // shows, as a non-GET renders in place or redirects.
-      const namedPageKey = script.getAttribute(PAGE_KEY_ATTRIBUTE)
+      const namedPageKey = body.namedPageKey()
       const pageKey = namedPageKey
         ? urlToPageKey(namedPageKey)
         : locationPageKey()
-      const page = JSON.parse(script.textContent || '{}') as PageResponse
 
-      saveServerPage(page, pageKey)
+      saveServerPage(body.readPage(), pageKey)
       return true
     }
   }
@@ -231,16 +227,8 @@ export function createApp({
    * content (a Turbo snapshot of the React DOM, or SSR), else renders
    * synchronously so the empty root is never painted.
    */
-  const mount = (body: HTMLElement) => {
-    let container = body.querySelector<HTMLElement>(`#${rootElementId}`)
-    if (!container) {
-      container = document.createElement('div')
-      container.id = rootElementId
-      body.prepend(container)
-    }
-    body.setAttribute(APP_ATTRIBUTE, '')
-    // Its JSON is in the store now; snapshots shouldn't carry a stale page.
-    envelopeScriptIn(body)?.remove()
+  const mount = (body: PageBody) => {
+    const container = body.prepareForMount(rootElementId)
     const hasContent = container.childNodes.length > 0
     const mode = hasContent ? 'hydrate' : 'create'
 
@@ -268,10 +256,10 @@ export function createApp({
 
   // ---------------------------------------------------------------- Turbo
 
-  const classifyBody = (body: HTMLElement): BodyKind => {
-    const isSnapshot = body.hasAttribute(APP_ATTRIBUTE)
+  const classifyBody = (body: PageBody): BodyKind => {
+    const isSnapshot = body.isSnapshot()
 
-    if (envelopeScriptIn(body)) {
+    if (body.hasEnvelope()) {
       return 'envelope'
     } else if (isSnapshot && hasPage(locationPageKey())) {
       return 'snapshot'
@@ -283,7 +271,7 @@ export function createApp({
   }
 
   // React is mounted: the Superglue page renders into the live root.
-  const renderInPlace = async (kind: BodyKind, newBody: HTMLElement) => {
+  const renderInPlace = async (kind: BodyKind, newBody: PageBody) => {
     // Let Turbo clone the outgoing page for its cache before React changes it.
     // Without the page, React keeps the current one until it's fetched.
     await nextTick()
@@ -291,7 +279,7 @@ export function createApp({
       if (kind === 'snapshot') {
         restorePage(locationPageKey())
       } else {
-        saveEnvelope(envelopeScriptIn(newBody) as HTMLScriptElement)
+        saveEnvelope(newBody)
       }
     })
   }
@@ -303,14 +291,15 @@ export function createApp({
     currentBody: HTMLElement,
     newBody: HTMLElement
   ) => {
-    const script = envelopeScriptIn(newBody)
+    // Turbo swaps the body's scripts for copies, which carry the same page.
+    const next = new PageBody(newBody)
     await defaultRender(currentBody, newBody)
 
     if (kind === 'snapshot') {
       restorePage(locationPageKey())
-      mount(newBody)
-    } else if (saveEnvelope(script as HTMLScriptElement)) {
-      mount(newBody)
+      mount(next)
+    } else if (saveEnvelope(next)) {
+      mount(next)
     }
   }
 
@@ -318,12 +307,13 @@ export function createApp({
     const detail = (event as CustomEvent<TurboRenderDetail>).detail
     const { newBody } = detail
     const defaultRender = detail.render
-    const kind = classifyBody(newBody)
+    const next = new PageBody(newBody)
+    const kind = classifyBody(next)
     const isCurrentlyMounted = reactRoot !== null
     const nextIsSuperglue = kind === 'envelope' || kind === 'snapshot'
 
     if (nextIsSuperglue && isCurrentlyMounted) {
-      detail.render = () => renderInPlace(kind, newBody)
+      detail.render = () => renderInPlace(kind, next)
     } else if (nextIsSuperglue) {
       detail.render = (currentBody, nextBody) =>
         swapAndMount(kind, defaultRender, currentBody, nextBody)
@@ -515,11 +505,11 @@ export function createApp({
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
   // for the first envelope Turbo renders.
-  const bootScript = envelopeScriptIn(document.body)
-  if (bootScript) {
+  const bootBody = new PageBody(document.body)
+  if (bootBody.hasEnvelope()) {
     store.dispatch(historyChange({ pageKey: locationPageKey() }))
-    if (saveEnvelope(bootScript)) {
-      mount(document.body)
+    if (saveEnvelope(bootBody)) {
+      mount(bootBody)
     }
   }
 

@@ -41,8 +41,6 @@ import { saveAndProcessPage } from '../../action_creators'
 import { webRemote, webVisit } from '../../action_creators/web'
 import {
   setActivePage,
-  copyPage,
-  removePage,
   receiveResponse,
   historyChange,
   saveResponse,
@@ -121,10 +119,7 @@ export function createApp({
   extra.config.baseUrl = baseUrl
 
   let reactRoot: Root | null = null
-  /** A page a synthetic envelope named but this store doesn't have, being fetched. */
-  let fetchingPageKey: string | null = null
 
-  const currentPageKey = () => store.getState().superglue.currentPageKey
   const locationPageKey = () => urlToPageKey(window.location.href)
   const hasPage = (pageKey: string) => !!store.getState().pages[pageKey]
   const titleFor = (pageKey: string) =>
@@ -173,7 +168,6 @@ export function createApp({
 
   /** Saves a page response from the server and makes it current. */
   const saveServerPage = (page: PageResponse, pageKey: string) => {
-    fetchingPageKey = null
     const { assets } = store.getState().superglue
     const hasReceivedPage = assets.length > 0
     const isGraft = page.action === 'graft'
@@ -204,7 +198,6 @@ export function createApp({
       activatePage(savedPageKey)
       return true
     } else if (savedPageKey) {
-      fetchingPageKey = savedPageKey
       refreshAfterLoad()
       return false
     } else {
@@ -218,28 +211,6 @@ export function createApp({
 
       saveServerPage(page, pageKey)
       return true
-    }
-  }
-
-  /**
-   * After a redirect Turbo renders under the requested URL and then replaces
-   * it without rendering again; move the page to the URL it ended up at.
-   */
-  const followRedirectedLocation = () => {
-    const pageKey = currentPageKey()
-    const locationKey = locationPageKey()
-    // A page being fetched isn't a redirect: the current page stays as is.
-    const isFetchingLocation = locationKey === fetchingPageKey
-    const landedElsewhere =
-      !!reactRoot &&
-      !isFetchingLocation &&
-      pageKey !== locationKey &&
-      hasPage(pageKey)
-
-    if (landedElsewhere) {
-      store.dispatch(copyPage({ from: pageKey, to: locationKey }))
-      activatePage(locationKey)
-      store.dispatch(removePage({ pageKey }))
     }
   }
 
@@ -538,7 +509,6 @@ export function createApp({
   }
 
   document.addEventListener('turbo:before-render', onBeforeRender)
-  document.addEventListener('turbo:load', followRedirectedLocation)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', cancelSuperglueVisit)
   document.addEventListener('turbo:submit-start', cancelSuperglueVisit)
@@ -555,7 +525,6 @@ export function createApp({
 
   const uninstall = () => {
     document.removeEventListener('turbo:before-render', onBeforeRender)
-    document.removeEventListener('turbo:load', followRedirectedLocation)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
     document.removeEventListener('turbo:visit', cancelSuperglueVisit)
     document.removeEventListener('turbo:submit-start', cancelSuperglueVisit)

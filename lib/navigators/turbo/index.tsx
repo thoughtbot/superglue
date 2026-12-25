@@ -10,16 +10,8 @@
  * JSON in `<script type="application/json" id="__SUPERGLUE_PAGE__">`. Any other
  * HTML page (ERB) is left to Turbo.
  *
- * `turbo:before-render` decides per visit, from the next body and whether
- * React is mounted:
- *
- * | next body              | React mounted          | React not mounted          |
- * |------------------------|------------------------|----------------------------|
- * | envelope               | save JSON, in place    | Turbo swaps, save, mount   |
- * | snapshot, page stored  | activate, in place     | Turbo swaps, hydrate       |
- * | snapshot, page evicted | Turbo swaps, unmount,  | Turbo swaps, refresh visit |
- * |                        | refresh visit          |                            |
- * | anything else          | Turbo swaps, unmount   | Turbo only                 |
+ * TurboRenderer (render.tsx) renders Superglue pages inside Turbo's renders,
+ * from `turbo:before-render`; this file handles the pages and visits.
  *
  * Forms are Turbo's. `data-sg-remote` (or `data-sg-visit`) on a link, a form
  * or a form's submit button makes a Superglue `remote` (or visit) instead of
@@ -32,8 +24,6 @@
  * Back fetches it.
  */
 import React, { ReactNode } from 'react'
-import { flushSync } from 'react-dom'
-import { createRoot, hydrateRoot, Root } from 'react-dom/client'
 import { createStore } from '../../store'
 import { urlToPageKey, needsRefresh } from '../../utils'
 import { isValidContent } from '../../utils/request'
@@ -64,6 +54,7 @@ import {
   PageBody,
   buildSyntheticEnvelope,
 } from './envelope'
+import { TurboRenderer } from './render'
 import {
   CreateAppArgs,
   CreateAppResult,
@@ -80,18 +71,6 @@ export {
 } from './envelope'
 
 type WithTitle = { title?: string }
-
-type RenderElement = (
-  currentBody: HTMLElement,
-  newBody: HTMLElement
-) => void | Promise<void>
-
-type TurboRenderDetail = { newBody: HTMLElement; render: RenderElement }
-
-/** What the next body is, as far as Superglue is concerned. */
-type BodyKind = 'envelope' | 'snapshot' | 'evictedSnapshot' | 'turboPage'
-
-const nextTick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** Without a Layout, `data-sg-remote` works anywhere in the page. */
 function DefaultLayout({ children, ujs }: TurboLayoutProps) {
@@ -114,8 +93,6 @@ export function createApp({
 }: CreateAppArgs): CreateAppResult {
   const { store, extra } = createStore(devTools)
   extra.config.baseUrl = baseUrl
-
-  let reactRoot: Root | null = null
 
   const locationPageKey = () => urlToPageKey(window.location.href)
   const hasPage = (pageKey: string) => !!store.getState().pages[pageKey]
@@ -222,113 +199,17 @@ export function createApp({
     )
   }
 
-  /**
-   * Mounts React into a Superglue body: hydrates when the root element has
-   * content (a Turbo snapshot of the React DOM, or SSR), else renders
-   * synchronously so the empty root is never painted.
-   */
-  const mount = (body: PageBody) => {
-    const container = body.prepareForMount(rootElementId)
-    const hasContent = container.childNodes.length > 0
-    const mode = hasContent ? 'hydrate' : 'create'
-
-    if (hasContent) {
-      reactRoot = hydrateRoot(container, <App />)
-    } else {
-      const root = createRoot(container)
-      reactRoot = root
-      flushSync(() => root.render(<App />))
-    }
-    document.dispatchEvent(
-      new CustomEvent('superglue:mount', { detail: { mode } })
-    )
-  }
-
-  /**
-   * Turbo clones the outgoing body for its cache on a timer it set before
-   * rendering. Unmount after it, so the snapshot keeps the React DOM.
-   */
-  const unmountAfterSnapshot = () => {
-    const root = reactRoot
-    reactRoot = null
-    setTimeout(() => root?.unmount(), 0)
-  }
+  const renderer = new TurboRenderer({
+    rootElementId,
+    renderApp: () => <App />,
+    hasPage,
+    locationPageKey,
+    saveEnvelope,
+    restorePage,
+    refreshAfterLoad,
+  })
 
   // ---------------------------------------------------------------- Turbo
-
-  const classifyBody = (body: PageBody): BodyKind => {
-    const isSnapshot = body.isSnapshot()
-
-    if (body.hasEnvelope()) {
-      return 'envelope'
-    } else if (isSnapshot && hasPage(locationPageKey())) {
-      return 'snapshot'
-    } else if (isSnapshot) {
-      return 'evictedSnapshot'
-    } else {
-      return 'turboPage'
-    }
-  }
-
-  // React is mounted: the Superglue page renders into the live root.
-  const renderInPlace = async (kind: BodyKind, newBody: PageBody) => {
-    // Let Turbo clone the outgoing page for its cache before React changes it.
-    // Without the page, React keeps the current one until it's fetched.
-    await nextTick()
-    flushSync(() => {
-      if (kind === 'snapshot') {
-        restorePage(locationPageKey())
-      } else {
-        saveEnvelope(newBody)
-      }
-    })
-  }
-
-  // React isn't mounted: Turbo swaps the body in, then React mounts on it.
-  const swapAndMount = async (
-    kind: BodyKind,
-    defaultRender: RenderElement,
-    currentBody: HTMLElement,
-    newBody: HTMLElement
-  ) => {
-    // Turbo swaps the body's scripts for copies, which carry the same page.
-    const next = new PageBody(newBody)
-    await defaultRender(currentBody, newBody)
-
-    if (kind === 'snapshot') {
-      restorePage(locationPageKey())
-      mount(next)
-    } else if (saveEnvelope(next)) {
-      mount(next)
-    }
-  }
-
-  const onBeforeRender = (event: Event) => {
-    const detail = (event as CustomEvent<TurboRenderDetail>).detail
-    const { newBody } = detail
-    const defaultRender = detail.render
-    const next = new PageBody(newBody)
-    const kind = classifyBody(next)
-    const isCurrentlyMounted = reactRoot !== null
-    const nextIsSuperglue = kind === 'envelope' || kind === 'snapshot'
-
-    if (nextIsSuperglue && isCurrentlyMounted) {
-      detail.render = () => renderInPlace(kind, next)
-    } else if (nextIsSuperglue) {
-      detail.render = (currentBody, nextBody) =>
-        swapAndMount(kind, defaultRender, currentBody, nextBody)
-    } else if (isCurrentlyMounted) {
-      detail.render = async (currentBody, nextBody) => {
-        await defaultRender(currentBody, nextBody)
-        unmountAfterSnapshot()
-      }
-    }
-
-    if (kind === 'evictedSnapshot') {
-      // Show the snapshot as it was, then fetch the page.
-      refreshAfterLoad()
-    }
-  }
 
   /**
    * Turbo runs one visit or form submission at a time, and so does
@@ -498,7 +379,7 @@ export function createApp({
     return <NavigationOutlet mapping={mapping} />
   }
 
-  document.addEventListener('turbo:before-render', onBeforeRender)
+  document.addEventListener('turbo:before-render', renderer.onBeforeRender)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', cancelSuperglueVisit)
   document.addEventListener('turbo:submit-start', cancelSuperglueVisit)
@@ -509,17 +390,16 @@ export function createApp({
   if (bootBody.hasEnvelope()) {
     store.dispatch(historyChange({ pageKey: locationPageKey() }))
     if (saveEnvelope(bootBody)) {
-      mount(bootBody)
+      renderer.mount(bootBody)
     }
   }
 
   const uninstall = () => {
-    document.removeEventListener('turbo:before-render', onBeforeRender)
+    document.removeEventListener('turbo:before-render', renderer.onBeforeRender)
     document.removeEventListener('turbo:before-prefetch', onBeforePrefetch)
     document.removeEventListener('turbo:visit', cancelSuperglueVisit)
     document.removeEventListener('turbo:submit-start', cancelSuperglueVisit)
-    reactRoot?.unmount()
-    reactRoot = null
+    renderer.unmount()
   }
 
   return {
@@ -531,6 +411,6 @@ export function createApp({
     navigateTo,
     ujs,
     uninstall,
-    isMounted: () => reactRoot !== null,
+    isMounted: () => renderer.isMounted(),
   }
 }

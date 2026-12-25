@@ -187,57 +187,16 @@ export function createApp({
     }
   }
 
-  // ---------------------------------------------------------------- React
-
-  function App() {
-    return (
-      <Provider>
-        <Layout ujs={ujs}>
-          <Outlet />
-        </Layout>
-      </Provider>
-    )
-  }
-
-  const renderer = new TurboRenderer({
-    rootElementId,
-    renderApp: () => <App />,
-    hasPage,
-    locationPageKey,
-    saveEnvelope,
-    restorePage,
-    refreshAfterLoad,
-  })
-
-  // ---------------------------------------------------------------- Turbo
-
-  /**
-   * Turbo runs one visit or form submission at a time, and so does
-   * Superglue. A Turbo visit or form submission starting (a link, Back, a
-   * restore after a native screen) cancels the Superglue visit in flight.
-   * The Turbo visit a Superglue visit ends with comes after its request, so
-   * there's nothing left to cancel then.
-   */
-  const cancelSuperglueVisit = () => {
-    extra.lastVisitController.abort(
-      'Turbo started a visit or a form submission.'
-    )
-  }
-
-  const onBeforePrefetch = (event: Event) => {
-    const link = event.target as Element
-
-    // Neither is a Turbo visit: a prefetched page would go unused.
-    const isSuperglueLink =
-      link.hasAttribute(REMOTE_ATTRIBUTE) || link.hasAttribute(VISIT_ATTRIBUTE)
-
-    if (isSuperglueLink) {
-      event.preventDefault()
-    }
-  }
-
   // ---------------------------------------------------------------- visits
 
+  function buildEnvelopeFor(pageKey: string): string {
+    return buildSyntheticEnvelope({
+      head: document.head,
+      title: titleFor(pageKey),
+      rootElementId,
+      pageKey,
+    })
+  }
   /** Hands Turbo a stored page as a self-contained envelope. */
   const showStoredPage: ShowStoredPage = ({ pageKey, action }) => {
     const turboAction: TurboVisitAction =
@@ -344,16 +303,7 @@ export function createApp({
    */
   const ujs: TurboUJSHandlers = ujsHandlers({ visit, remote, store, baseUrl })
 
-  function buildEnvelopeFor(pageKey: string): string {
-    return buildSyntheticEnvelope({
-      head: document.head,
-      title: titleFor(pageKey),
-      rootElementId,
-      pageKey,
-    })
-  }
-
-  // ---------------------------------------------------------------- boot
+  // ---------------------------------------------------------------- React
 
   const streamActions = new StreamActions({ store })
 
@@ -379,10 +329,59 @@ export function createApp({
     return <NavigationOutlet mapping={mapping} />
   }
 
+  function App() {
+    return (
+      <Provider>
+        <Layout ujs={ujs}>
+          <Outlet />
+        </Layout>
+      </Provider>
+    )
+  }
+
+  const renderer = new TurboRenderer({
+    rootElementId,
+    renderApp: () => <App />,
+    hasPage,
+    locationPageKey,
+    saveEnvelope,
+    restorePage,
+    refreshAfterLoad,
+  })
+
+  // ---------------------------------------------------------------- Turbo
+
+  /**
+   * Turbo runs one visit or form submission at a time, and so does
+   * Superglue. A Turbo visit or form submission starting (a link, Back, a
+   * restore after a native screen) cancels the Superglue visit in flight.
+   * The Turbo visit a Superglue visit ends with comes after its request, so
+   * there's nothing left to cancel then.
+   */
+  const cancelSuperglueVisit = () => {
+    extra.lastVisitController.abort(
+      'Turbo started a visit or a form submission.'
+    )
+  }
+
+  const onBeforePrefetch = (event: Event) => {
+    const link = event.target as Element
+
+    // Neither is a Turbo visit: a prefetched page would go unused.
+    const isSuperglueLink =
+      link.hasAttribute(REMOTE_ATTRIBUTE) || link.hasAttribute(VISIT_ATTRIBUTE)
+
+    if (isSuperglueLink) {
+      event.preventDefault()
+    }
+  }
+
   document.addEventListener('turbo:before-render', renderer.onBeforeRender)
   document.addEventListener('turbo:before-prefetch', onBeforePrefetch)
   document.addEventListener('turbo:visit', cancelSuperglueVisit)
   document.addEventListener('turbo:submit-start', cancelSuperglueVisit)
+
+  // ---------------------------------------------------------------- boot
 
   // A cold load on a Superglue page mounts now; on a plain page, React waits
   // for the first envelope Turbo renders.

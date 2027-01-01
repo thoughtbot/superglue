@@ -839,6 +839,32 @@ describe('visit', () => {
       store.dispatch(visit('/first'))
     }))
 
+  it('does not log or report the visit a new visit aborts', () =>
+    new Promise((done) => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const store = buildStore({ pages: {}, superglue: { assets: [] } })
+      fetchMock.mock(
+        'https://example.com/first?format=json',
+        rsp.visitSuccess()
+      )
+
+      store.dispatch(visit('/first')).catch(() => {
+        const reportedErrors = store
+          .getState()
+          .results.filter((action) => action.type === '@@superglue/ERROR')
+
+        // The test store's serializability warnings are console errors too.
+        const loggedAbort = errorSpy.mock.calls.some(([logged]) =>
+          String(logged?.message ?? logged).includes('abort')
+        )
+        expect(loggedAbort).toBe(false)
+        expect(reportedErrors).toEqual([])
+        errorSpy.mockRestore()
+        done()
+      })
+      store.dispatch(visit('/first'))
+    }))
+
   it('warns when a placeholder is passed but does not exist in state', () =>
     new Promise((done) => {
       vi.spyOn(console, 'warn')

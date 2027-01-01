@@ -33,6 +33,23 @@ export function withFormatJson(url: string): string {
   return parsed.href.replace(parsed.origin, '')
 }
 
+/**
+ * A GET form's data in the URL, as Superglue sends it: each field replaces
+ * the URL's params of the same name, and repeated fields (structural arrays)
+ * are all kept.
+ */
+export function withFormData(url: string, formData: FormData): string {
+  const parsed = new URL(url, FAKE_ORIGIN)
+  const fields = new URLSearchParams(
+    formData as unknown as Record<string, string>
+  )
+
+  fields.forEach((_value, key) => parsed.searchParams.delete(key))
+  fields.forEach((value, key) => parsed.searchParams.append(key, value))
+
+  return parsed.href.replace(parsed.origin, '')
+}
+
 export function removePropsAt(url: string): string {
   const parsed = new URL(url, FAKE_ORIGIN)
   parsed.searchParams.delete('props_at')

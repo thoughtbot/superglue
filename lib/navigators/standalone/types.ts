@@ -46,20 +46,20 @@ export type NavigationProviderProps = {
 }
 
 export interface Handlers {
-  onClick: (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => void
-  onSubmit: (event: React.FormEvent<HTMLDivElement>) => void
+  onClick: (event: React.MouseEvent<HTMLElement, MouseEvent>) => void
+  onSubmit: (event: React.FormEvent<HTMLElement>) => void
 }
 
 export type UJSHandlers = ({
-  ujsAttributePrefix,
   visit,
   remote,
   store,
+  baseUrl,
 }: {
-  ujsAttributePrefix: string
   visit: ApplicationVisit
   remote: ApplicationRemote
   store: SuperglueStore
+  baseUrl: string
 }) => Handlers
 
 /**

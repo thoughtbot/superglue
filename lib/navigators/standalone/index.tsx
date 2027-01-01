@@ -127,8 +127,8 @@ export function createApp({
   const ujs = ujsHandlers({
     visit,
     remote,
-    ujsAttributePrefix: 'data-sg',
     store,
+    baseUrl,
   })
 
   const streamActions = new StreamActions({ store })

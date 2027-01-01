@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import {
-  HandlerBuilder,
-  ujsHandlers,
-} from '../../../../lib/navigators/standalone/ujs'
+import { HandlerBuilder, ujsHandlers } from '../../../lib/navigators/ujs'
 import { JSDOM } from 'jsdom'
 
 // The specs below swap these for another JSDOM's or a mock.

@@ -6,18 +6,10 @@ import React, {
   ForwardedRef,
 } from 'react'
 import { urlToPageKey } from '../../utils'
-import {
-  removePage,
-  setActivePage,
-  copyPage,
-  updateContent,
-} from '../../actions'
-import { Immer } from 'immer'
-import { NavigationContext } from '../../components/Navigation'
-
-const immer = new Immer()
-immer.setAutoFreeze(false)
-import { RootState, NavigateTo, CopyTo, SuperglueState } from '../../types'
+import { removePage, setActivePage } from '../../actions'
+import { buildNavigateTo, ShowStoredPage } from '../navigateTo'
+import { NavigationContextProvider } from '../providers'
+import { RootState, NavigateTo } from '../../types'
 import { HistoryState, NavigationProviderProps } from './types'
 import { Update } from 'history'
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -33,9 +25,6 @@ const NavigationProvider = forwardRef(function NavigationProvider(
   ref: ForwardedRef<{ navigateTo: NavigateTo | null }>
 ) {
   const dispatch = useDispatch()
-  const superglue = useSelector<RootState, SuperglueState>(
-    (state) => state.superglue
-  )
   const currentPageKey = useSelector<RootState, string>(
     (state) => state.superglue.currentPageKey
   )
@@ -138,103 +127,59 @@ const NavigationProvider = forwardRef(function NavigationProvider(
     }
   }
 
-  const copyTo: CopyTo = (path) => {
-    const nextPageKey = urlToPageKey(path)
+  const showStoredPage: ShowStoredPage = ({ path, pageKey, action }) => {
+    const location = history.location
+    const state = location.state as HistoryState
+    const prevPageKey = store.getState().superglue.currentPageKey
+    const historyArgs = [
+      path,
+      {
+        superglue: true,
+        posY: 0,
+        posX: 0,
+      },
+    ] as const
 
-    if (nextPageKey === currentPageKey) {
-      return
+    if (action === 'push') {
+      if (hasWindow) {
+        history.replace(
+          {
+            pathname: location.pathname,
+            search: location.search,
+            hash: location.hash,
+          },
+          {
+            ...state,
+            posY: window.scrollY,
+            posX: window.scrollX,
+          }
+        )
+      }
+
+      history.push(...historyArgs)
+      dispatch(setActivePage({ pageKey }))
     }
 
-    store.dispatch(copyPage({ from: currentPageKey, to: path }))
-  }
+    if (action === 'replace') {
+      history.replace(...historyArgs)
 
-  const navigateTo: NavigateTo = (
-    path,
-    { action = 'push', updateContent: updater } = {}
-  ) => {
-    if (action === 'none') {
-      return false
-    }
-
-    const nextPageKey = urlToPageKey(path)
-    const hasPage = Object.prototype.hasOwnProperty.call(
-      store.getState().pages,
-      nextPageKey
-    )
-
-    if (hasPage) {
-      if (updater) {
-        const currentData = store.getState().pages[nextPageKey].data
-        const updatedData = immer.produce(currentData, updater)
-        dispatch(updateContent({ pageKey: nextPageKey, data: updatedData }))
+      if (prevPageKey !== pageKey) {
+        dispatch(setActivePage({ pageKey }))
+        dispatch(removePage({ pageKey: prevPageKey }))
       }
-
-      const location = history.location
-      const state = location.state as HistoryState
-      const historyArgs = [
-        path,
-        {
-          superglue: true,
-          posY: 0,
-          posX: 0,
-        },
-      ] as const
-
-      if (action === 'push') {
-        if (hasWindow) {
-          history.replace(
-            {
-              pathname: location.pathname,
-              search: location.search,
-              hash: location.hash,
-            },
-            {
-              ...state,
-              posY: window.scrollY,
-              posX: window.scrollX,
-            }
-          )
-        }
-
-        history.push(...historyArgs)
-        dispatch(setActivePage({ pageKey: nextPageKey }))
-      }
-
-      if (action === 'replace') {
-        history.replace(...historyArgs)
-
-        if (currentPageKey !== nextPageKey) {
-          dispatch(setActivePage({ pageKey: nextPageKey }))
-          dispatch(removePage({ pageKey: currentPageKey }))
-        }
-      }
-      return true
-    } else {
-      console.warn(
-        `\`navigateTo\` was called , but could not find
-        the pageKey in the store. This may happen when the wrong
-        content_location was set in your non-get controller action.
-        No navigation will take place`
-      )
-      return false
     }
   }
 
-  const { search } = superglue
+  const navigateTo = buildNavigateTo(store, { showStoredPage })
 
   return (
-    <NavigationContext.Provider
-      value={{
-        pageKey: currentPageKey,
-        search,
-        navigateTo,
-        copyTo,
-        visit,
-        remote,
-      }}
+    <NavigationContextProvider
+      navigateTo={navigateTo}
+      visit={visit}
+      remote={remote}
     >
       {children}
-    </NavigationContext.Provider>
+    </NavigationContextProvider>
   )
 })
 

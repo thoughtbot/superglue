@@ -14,6 +14,7 @@ import {
   saveFragment,
 } from '../actions'
 import { remote } from './requests'
+import { SuperglueResponseError } from '../utils/request'
 import {
   SaveAndProcessPageThunk,
   DefermentThunk,
@@ -47,27 +48,37 @@ function fetchDeferments(
         // That's why this is marked `as string`
         const keyPath = propsAtParam(url) as string
 
+        const dispatchFailure = (err: unknown) => {
+          dispatch({
+            type: failAction,
+            payload: {
+              url,
+              err,
+              pageKey,
+              keyPath,
+            },
+          })
+        }
+
         return dispatch(remote(url, { pageKey }))
-          .then(() => {
-            dispatch({
-              type: successAction,
-              payload: {
-                pageKey,
-                keyPath,
-              },
-            })
+          .then((result) => {
+            if (result.hasError) {
+              const error = new SuperglueResponseError(
+                result.response.statusText
+              )
+              error.response = result.response
+              dispatchFailure(error)
+            } else {
+              dispatch({
+                type: successAction,
+                payload: {
+                  pageKey,
+                  keyPath,
+                },
+              })
+            }
           })
-          .catch((err) => {
-            dispatch({
-              type: failAction,
-              payload: {
-                url,
-                err,
-                pageKey,
-                keyPath,
-              },
-            })
-          })
+          .catch(dispatchFailure)
       })
 
     return Promise.all(fetches)

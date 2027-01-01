@@ -22,6 +22,40 @@ import { ApplicationVisit, ApplicationRemote } from './requests'
  * `false`. This is useful if you want to restore an existing page before making a
  * call to `visit` or `remote`.
  *
+ * With the Turbo navigator, `navigateTo` is a Turbo visit that renders the
+ * stored page without a request, so history, Turbo's cache and Hotwire Native
+ * see it like any other visit.
+ *
+ * On Hotwire Native, your path configuration decides where that visit
+ * renders. When it opens in a modal, or leaves one, it renders in another
+ * web view, which has a store of its own:
+ *
+ * - If that store doesn't have the page, the page is fetched from the
+ *   server. The modal is blank until it loads, and anything that only exists
+ *   in your store, like a page made with `copyTo`, doesn't carry over.
+ * - If that store has an older copy of the page, the copy is shown. The
+ *   page's `restoreStrategy` applies when going back to it.
+ *
+ * To keep `navigateTo` out of modals, route its proposals to the default
+ * context in your app's navigator delegate. They carry a pre-loaded response
+ * with a `data-saved-page-key` attribute:
+ *
+ * ```swift
+ * func handle(proposal: VisitProposal, from navigator: Navigator) -> ProposalResult {
+ *     let isNavigateTo = proposal.options.response?.responseHTML?
+ *         .contains("data-saved-page-key") == true
+ *
+ *     if isNavigateTo && proposal.context == .modal {
+ *         var properties = proposal.properties
+ *         properties["context"] = "default"
+ *         navigator.route(VisitProposal(url: proposal.url, options: proposal.options, properties: properties))
+ *         return .reject
+ *     } else {
+ *         return .accept
+ *     }
+ * }
+ * ```
+ *
  * @param path
  * @param options.action when `none`, `navigateTo` will immediately return `false`
  * @returns `true` if the navigation was a success, `false` if the page was not found in the

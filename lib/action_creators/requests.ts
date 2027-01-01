@@ -42,8 +42,8 @@ function handleFetchErr(
   fetchArgs: FetchArgs,
   dispatch: Dispatch
 ): ErrorResult {
-  // A request that was aborted on purpose (a newer visit took over) isn't an
-  // error to report; the caller still sees it reject.
+  // A request that was aborted on purpose (a newer visit, or a Turbo visit
+  // taking over) isn't an error to report; the caller still sees it reject.
   const wasAborted = !!fetchArgs[1].signal?.aborted
 
   if (wasAborted) {

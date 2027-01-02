@@ -23,10 +23,6 @@ jobs:
         working-directory: .
         run: npm install
 
-      - name: Build typedoc
-        working-directory: .
-        run: npx typedoc
-
       - uses: actions/setup-python@v5
         with:
           python-version: 3.x

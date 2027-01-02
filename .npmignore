@@ -8,15 +8,12 @@
 /.claude
 /.github
 *.tgz
-.eslintignore
-.eslintrc.json
 .prettierignore
 .prettierrc
 vitest.config.ts
 tsup.config.ts
 tsconfig.json
 tsconfig.spec.json
-typedoc.json
 mkdocs.yml
 plugins/typia/go/go.work
 plugins/typia/go/go.work.sum

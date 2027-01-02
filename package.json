@@ -90,7 +90,7 @@
     "typedoc-plugin-markdown": "^4.8.1",
     "typedoc-plugin-missing-exports": "~4.1.0",
     "typescript": "^5.5.3",
-    "typia": "^15.0.1",
+    "typia": "~15.1.0",
     "unplugin": "^3.0.0",
     "vitest": "^2.0.2"
   },
@@ -102,7 +102,7 @@
     "@ttsc/unplugin": ">=0.30.0 <0.31.0",
     "react": "^18 || ^19",
     "ttsc": ">=0.30.0 <0.31.0",
-    "typia": "^15.0.0",
+    "typia": ">=15.0.0 <15.2.0",
     "unplugin": "^3.0.0"
   },
   "peerDependenciesMeta": {

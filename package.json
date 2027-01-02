@@ -37,11 +37,6 @@
       "import": "./dist/turbo.mjs",
       "require": "./dist/cjs/turbo.cjs"
     },
-    "./deepkit": {
-      "types": "./dist/deepkit.d.ts",
-      "import": "./dist/deepkit.mjs",
-      "require": "./dist/deepkit.js"
-    },
     "./typia": {
       "ttsc": "./dist/typia.mjs",
       "types": "./dist/typia.d.ts",
@@ -55,9 +50,6 @@
   },
   "homepage": "https://github.com/thoughtbot/superglue#readme",
   "devDependencies": {
-    "@deepkit/core": "^1.0.19",
-    "@deepkit/type": "^1.0.19",
-    "@deepkit/type-compiler": "^1.0.19",
     "@rails/actioncable": "^8.0.200",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.5.0",
@@ -97,30 +89,20 @@
     "typedoc-plugin-missing-exports": "~4.1.0",
     "typescript": "^5.5.3",
     "typia": "~15.1.0",
-    "unplugin": "^3.0.0",
     "vitest": "^2.0.2"
   },
   "peerDependencies": {
     "@anycable/web": "^1",
-    "@deepkit/type": "^1.0.19",
-    "@deepkit/type-compiler": "^1.0.19",
     "@hotwired/turbo": "^8",
     "@rails/actioncable": "^7 || ^8",
     "@ttsc/unplugin": ">=0.30.0 <0.31.0",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19",
     "ttsc": ">=0.30.0 <0.31.0",
-    "typia": ">=15.0.0 <15.2.0",
-    "unplugin": "^3.0.0"
+    "typia": ">=15.0.0 <15.2.0"
   },
   "peerDependenciesMeta": {
     "@anycable/web": {
-      "optional": true
-    },
-    "@deepkit/type": {
-      "optional": true
-    },
-    "@deepkit/type-compiler": {
       "optional": true
     },
     "@hotwired/turbo": {
@@ -136,9 +118,6 @@
       "optional": true
     },
     "typia": {
-      "optional": true
-    },
-    "unplugin": {
       "optional": true
     }
   },

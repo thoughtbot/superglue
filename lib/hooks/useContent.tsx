@@ -54,8 +54,8 @@ export function useContent<T = JSONMappable>(): T
 /**
  * @param pageKey - `undefined` to access the current page's data.
  * @param validate - Checks the data whenever it changes and throws a
- *   `ContentValidationError` when validation fails. The typia and deepkit
- *   plugins inject this for you.
+ *   `ContentValidationError` when validation fails. The typia plugin
+ *   injects this for you.
  */
 export function useContent<T = JSONMappable>(
   pageKey: undefined,

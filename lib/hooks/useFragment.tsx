@@ -48,7 +48,7 @@ export function toFragmentRef<T>(id: string): FragmentRef<T> {
  * @param fragmentRef - A typed fragment reference, or `undefined`
  * @param validate - Optional validator. Checks the fragment whenever it
  *   changes and throws a `ContentValidationError` when validation fails. The
- *   typia and deepkit plugins inject this for you.
+ *   typia plugin injects this for you.
  * @template T - The data type being accessed
  * @returns Reactive proxy to fragment data. Returns `T | undefined` when the
  * ref may be `undefined`, or when `T` includes `undefined`.

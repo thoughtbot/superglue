@@ -40,7 +40,7 @@ describe('ContentValidationError', () => {
     )
   })
 
-  it('formats deepkit errors', () => {
+  it('formats { path, message, value } errors', () => {
     const error = new ContentValidationError([
       { path: 'greeting', message: 'Not a string', value: 1 },
     ])
@@ -51,7 +51,7 @@ describe('ContentValidationError', () => {
     )
   })
 
-  it('formats deepkit errors without a value', () => {
+  it('formats { path, message } errors without a value', () => {
     const error = new ContentValidationError([
       { path: 'greeting', message: 'Not a string' },
     ])

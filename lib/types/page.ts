@@ -7,7 +7,7 @@ export type ValidationResult = {
 
 /**
  * Checks page or fragment data. Passed as the second argument to
- * `useContent` and `useFragment`; the typia and deepkit plugins generate one
+ * `useContent` and `useFragment`; the typia plugin generates one
  * from the hook's type argument.
  */
 export type Validator = (data: unknown) => ValidationResult

@@ -21,13 +21,13 @@ export function raiseOnInvalidContent(result: ValidationResult): void {
   }
 }
 
-// Formats one validator error as a line. Handles the shapes produced by the
-// typia plugin ({ path, expected, value }) and the deepkit plugin
-// ({ path, message, value }); anything else is printed as JSON.
+// Formats one validator error as a line. Handles the shape the typia plugin
+// produces ({ path, expected, value }) and a { path, message, value } shape
+// for hand-written validators; anything else is printed as JSON.
 function describeError(error: unknown): string {
   const hasPath = typeof error === 'object' && error !== null && 'path' in error
   const isTypiaError = hasPath && 'expected' in error
-  const isDeepkitError = hasPath && 'message' in error
+  const isMessageError = hasPath && 'message' in error
 
   if (isTypiaError) {
     const { path, expected, value } = error as {
@@ -36,7 +36,7 @@ function describeError(error: unknown): string {
       value?: unknown
     }
     return `  ${path}: expected ${expected}, got ${describeValue(value)}`
-  } else if (isDeepkitError) {
+  } else if (isMessageError) {
     const { path, message } = error as { path: string; message: string }
     const got = 'value' in error ? `, got ${describeValue(error.value)}` : ''
     return `  ${path}: ${message}${got}`

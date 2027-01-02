@@ -29,20 +29,6 @@ export default defineConfig((options) => {
       dts: false,
     },
 
-    // Deepkit unplugin
-    {
-      entry: { deepkit: 'plugins/deepkit/deepkit.ts' },
-      format: ['esm', 'cjs'],
-      dts: true,
-      sourcemap: true,
-      external: [
-        'unplugin',
-        '@deepkit/type-compiler',
-        '@deepkit/type',
-        'typescript',
-      ],
-    },
-
     // Typia ttsc plugin + unplugin
     {
       entry: { typia: 'plugins/typia/typia.ts' },

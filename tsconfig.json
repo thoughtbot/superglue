@@ -2,7 +2,7 @@
   "compilerOptions": {
     "removeComments": true,
     "module": "ES2020",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
     "strict": true,
     "strictPropertyInitialization": false,
     "jsx": "react",
@@ -11,7 +11,8 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   },
-  "include": ["./lib/**/*"]
+  "include": ["./lib/**/*", "./plugins/typia/*.ts"]
 }

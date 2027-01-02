@@ -41,7 +41,7 @@ function buildGoWork(): string {
   const ttscRoot = path.dirname(require_.resolve('ttsc/package.json'))
 
   const lines = [
-    'go 1.26',
+    'go 1.27',
     '',
     'use (',
     '\t.',
@@ -314,24 +314,6 @@ export const result = useContent<MyProps>(undefined, existingValidator)
   })
 })
 
-// ttsc needs the native TypeScript 7 compiler, while the rest of the repo
-// (tsup, eslint, lint:types) stays on TypeScript 5. @typescript/native-preview
-// ships TS7 as `tsgo` so it doesn't clash with TS5's `tsc` bin; point ttsc at
-// its platform binary directly.
-function resolveNativeTsc(): string {
-  const requireFromRepo = createRequire(path.join(repoRoot, 'package.json'))
-  const nativePreviewPackageJson = requireFromRepo.resolve(
-    '@typescript/native-preview/package.json'
-  )
-  const platformPackage = `@typescript/native-preview-${process.platform}-${process.arch}`
-  const platformPackageJson = createRequire(nativePreviewPackageJson).resolve(
-    `${platformPackage}/package.json`
-  )
-  const binaryName = process.platform === 'win32' ? 'tsgo.exe' : 'tsgo'
-
-  return path.join(path.dirname(platformPackageJson), 'lib', binaryName)
-}
-
 // A fixture project with the superglue driver and typia's transform enabled.
 // It lives under the repo's tmp/ so `typia` resolves from this repo's
 // node_modules. Callers remove it when done.
@@ -384,7 +366,6 @@ function compileWithTtsc(fixture: string): string {
       {
         cwd: projectDir,
         encoding: 'utf-8',
-        env: { ...process.env, TTSC_TSGO_BINARY: resolveNativeTsc() },
         stdio: 'pipe',
         timeout: 600_000,
       }
@@ -411,8 +392,6 @@ type TtscUnpluginApi = {
 // showed up on this path; `ttsc -p` builds of the same code passed.
 async function transformWithUnplugin(fixture: string): Promise<string> {
   const projectDir = createFixtureProject(fixture, 'superglue-typia-unplugin-')
-  const previousTsgoBinary = process.env.TTSC_TSGO_BINARY
-  process.env.TTSC_TSGO_BINARY = resolveNativeTsc()
 
   try {
     const requireFromRepo = createRequire(path.join(repoRoot, 'package.json'))
@@ -429,11 +408,6 @@ async function transformWithUnplugin(fixture: string): Promise<string> {
 
     return result?.code ?? ''
   } finally {
-    if (previousTsgoBinary === undefined) {
-      delete process.env.TTSC_TSGO_BINARY
-    } else {
-      process.env.TTSC_TSGO_BINARY = previousTsgoBinary
-    }
     rmSync(projectDir, { recursive: true, force: true })
   }
 }

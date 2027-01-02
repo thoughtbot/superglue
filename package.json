@@ -3,8 +3,8 @@
   "version": "2.0.0-rc.4",
   "description": "Use a vanilla Rails with React and Redux",
   "scripts": {
-    "build": "tsup && node scripts/copy-wrappers.js",
-    "dev": "tsup --watch",
+    "build": "tsdown",
+    "dev": "tsdown --watch",
     "clean": "rm -rf dist",
     "lint": "run-p lint:types lint:prettier",
     "lint:prettier": "prettier --check '**/*' --ignore-unknown",
@@ -22,25 +22,41 @@
     "url": "git+https://github.com/thoughtbot/superglue.git"
   },
   "author": "Johny Ho",
-  "main": "dist/index.js",
-  "types": "dist/superglue.d.mts",
+  "main": "./dist/superglue.cjs",
+  "module": "./dist/superglue.mjs",
+  "types": "./dist/superglue.d.cts",
   "exports": {
     "./package.json": "./package.json",
     ".": {
-      "types": "./dist/superglue.d.mts",
-      "import": "./dist/superglue.mjs",
-      "require": "./dist/cjs/superglue.cjs"
+      "import": {
+        "types": "./dist/superglue.d.mts",
+        "default": "./dist/superglue.mjs"
+      },
+      "require": {
+        "types": "./dist/superglue.d.cts",
+        "default": "./dist/superglue.cjs"
+      }
     },
     "./turbo": {
-      "types": "./dist/turbo.d.mts",
-      "import": "./dist/turbo.mjs",
-      "require": "./dist/cjs/turbo.cjs"
+      "import": {
+        "types": "./dist/turbo.d.mts",
+        "default": "./dist/turbo.mjs"
+      },
+      "require": {
+        "types": "./dist/turbo.d.cts",
+        "default": "./dist/turbo.cjs"
+      }
     },
     "./typia": {
       "ttsc": "./dist/typia.mjs",
-      "types": "./dist/typia.d.ts",
-      "import": "./dist/typia.mjs",
-      "require": "./dist/typia.js"
+      "import": {
+        "types": "./dist/typia.d.mts",
+        "default": "./dist/typia.mjs"
+      },
+      "require": {
+        "types": "./dist/typia.d.cts",
+        "default": "./dist/typia.cjs"
+      }
     }
   },
   "license": "MIT",
@@ -49,6 +65,7 @@
   },
   "homepage": "https://github.com/thoughtbot/superglue#readme",
   "devDependencies": {
+    "@arethetypeswrong/core": "^0.18.5",
     "@rails/actioncable": "^8.0.200",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.5.0",
@@ -70,13 +87,14 @@
     "node-fetch": "^2.6.1",
     "npm-run-all": "^4.1.5",
     "prettier": "^2.3.1",
+    "publint": "^0.3.25",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-redux": "^9.1.2",
     "redux-mock-store": "^1.5.4",
     "redux-thunk": "^3.1.0",
     "rollup": "4.52.5",
-    "tsup": "^8.1.0",
+    "tsdown": "^0.23.13",
     "ttsc": "^0.30.4",
     "typescript": "^5.5.3",
     "typia": "~15.1.0",
